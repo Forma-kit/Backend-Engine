@@ -55,12 +55,12 @@ docs:generate_wiki:
 
 docs:rustdoc_artifact:
   stage: docs
-  image: rust:1.78-alpine
+  image: rust:alpine
   before_script:
     - apk add --no-cache musl-dev git tar gzip
   script:
     - echo "==> Generating Compiled Rustdocs..."
-    - cargo doc --no-deps
+    - cargo doc --locked --no-deps
     - echo "==> Packaging Rustdoc HTML Artifact..."
     - tar -czf forma-rustdocs-$CI_COMMIT_SHORT_SHA.tar.gz -C target/doc .
   artifacts:

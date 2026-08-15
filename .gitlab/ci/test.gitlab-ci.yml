@@ -3,9 +3,9 @@
 
 test:cargo_test:
   stage: test
-  image: rust:1.78-alpine
+  image: rust:alpine
   before_script:
     - apk add --no-cache musl-dev git
   script:
     - echo "==> Executing Unit and Integration Tests..."
-    - cargo test --verbose
+    - cargo test --locked --verbose

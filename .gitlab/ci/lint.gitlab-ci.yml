@@ -3,7 +3,7 @@
 
 lint:spdx_and_clippy:
   stage: lint
-  image: rust:1.78-alpine
+  image: rust:alpine
   before_script:
     - apk add --no-cache musl-dev git
     - rustup component add clippy
@@ -11,4 +11,4 @@ lint:spdx_and_clippy:
     - echo "==> Validating SPDX License Headers..."
     - sh scripts/check-spdx-headers.sh
     - echo "==> Running Clippy Lints..."
-    - cargo clippy -- -D warnings
+    - cargo clippy --locked -- -D warnings

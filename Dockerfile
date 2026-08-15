@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 
 # Stage 1: Build binary with Rust toolchain
-FROM rust:1.78-alpine AS builder
+FROM rust:alpine AS builder
 
 RUN apk add --no-cache musl-dev pkgconfig openssl-dev openssl-libs-static
 
@@ -11,7 +11,7 @@ COPY Cargo.toml Cargo.lock ./
 COPY src ./src
 COPY config ./config
 
-RUN cargo build --release
+RUN cargo build --release --locked
 
 # Stage 2: Runtime Container (Alpine Linux)
 FROM alpine:3.20
