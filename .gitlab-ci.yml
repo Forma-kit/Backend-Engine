@@ -9,8 +9,6 @@ stages:
 
 variables:
   CARGO_HOME: "$CI_PROJECT_DIR/.cargo"
-  DOCKER_DRIVER: overlay2
-  DOCKER_TLS_CERTDIR: ""
 
 cache:
   key: "$CI_COMMIT_REF_SLUG"

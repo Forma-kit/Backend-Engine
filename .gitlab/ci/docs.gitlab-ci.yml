@@ -55,9 +55,11 @@ docs:generate_wiki:
 
 docs:rustdoc_artifact:
   stage: docs
-  image: rust:alpine
+  image: alpine:latest
   before_script:
-    - apk add --no-cache musl-dev git tar gzip
+    - apk add --no-cache curl musl-dev git tar gzip
+    - curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+    - source "$CARGO_HOME/env"
   script:
     - echo "==> Generating Compiled Rustdocs..."
     - cargo doc --locked --no-deps

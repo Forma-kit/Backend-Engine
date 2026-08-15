@@ -3,27 +3,28 @@
 
 package:docker_image:
   stage: package
-  image: docker:24.0.7
-  services:
-    - docker:24.0.7-dind
+  image: alpine:latest
+  variables:
+    CONTAINER_HOST: unix:///run/user/1002/podman/podman.sock
   before_script:
+    - apk add --no-cache podman fuse-overlayfs
     - |
       if [ -n "$CI_REGISTRY_USER" ] && [ -n "$CI_REGISTRY_PASSWORD" ]; then
-        echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+        echo "$CI_REGISTRY_PASSWORD" | podman login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
       fi
   script:
     - echo "==> Building Alpine Multi-Stage Docker Image..."
-    - docker build -t forma-backend-engine:$CI_COMMIT_SHORT_SHA -t forma-backend-engine:latest .
+    - podman build -t forma-backend-engine:$CI_COMMIT_SHORT_SHA -t forma-backend-engine:latest .
     - |
       if [ -n "$CI_REGISTRY_IMAGE" ]; then
-        docker tag forma-backend-engine:$CI_COMMIT_SHORT_SHA $CI_REGISTRY_IMAGE:$CI_COMMIT_REF_SLUG
-        docker tag forma-backend-engine:latest $CI_REGISTRY_IMAGE:latest
+        podman tag forma-backend-engine:$CI_COMMIT_SHORT_SHA $CI_REGISTRY_IMAGE:$CI_COMMIT_REF_SLUG
+        podman tag forma-backend-engine:latest $CI_REGISTRY_IMAGE:latest
         echo "==> Pushing to GitLab Container Registry..."
-        docker push $CI_REGISTRY_IMAGE:$CI_COMMIT_REF_SLUG
-        docker push $CI_REGISTRY_IMAGE:latest
+        podman push $CI_REGISTRY_IMAGE:$CI_COMMIT_REF_SLUG
+        podman push $CI_REGISTRY_IMAGE:latest
       fi
     - echo "==> Exporting Container Image Archive as CI Artifact..."
-    - docker save forma-backend-engine:$CI_COMMIT_SHORT_SHA | gzip > forma-backend-engine-$CI_COMMIT_SHORT_SHA.tar.gz
+    - podman save forma-backend-engine:$CI_COMMIT_SHORT_SHA | gzip > forma-backend-engine-$CI_COMMIT_SHORT_SHA.tar.gz
   artifacts:
     name: "forma-backend-engine-container-$CI_COMMIT_SHORT_SHA"
     paths:
