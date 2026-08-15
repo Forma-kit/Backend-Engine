@@ -66,3 +66,5 @@ Thumbs.db
 /wiki-dist/
 wiki-dist/
 *.tar.gz
+.cargo/
+
