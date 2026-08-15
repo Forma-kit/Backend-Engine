@@ -5,7 +5,7 @@ lint:spdx_and_clippy:
   stage: lint
   image: alpine:latest
   before_script:
-    - apk add --no-cache curl gcc musl-dev libgcc git
+    - apk add --no-cache curl gcc musl-dev libgcc openssl-dev git
     - curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
     - source "$CARGO_HOME/env"
     - rustup component add clippy
