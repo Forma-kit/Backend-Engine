@@ -63,7 +63,7 @@ impl HypervisorHandle {
             cmd.pre_exec(|| {
                 // Ensure child terminates if parent dies
                 nix::sys::prctl::set_pdeathsig(Some(nix::sys::signal::Signal::SIGKILL))
-                    .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))
+                    .map_err(|e| std::io::Error::other(e))
             });
         }
 
