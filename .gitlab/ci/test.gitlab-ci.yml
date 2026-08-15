@@ -1,0 +1,11 @@
+# SPDX-FileCopyrightText: 2026 Lukáš Havel <havel.lukas@live.com>
+# SPDX-License-Identifier: AGPL-3.0-only
+
+test:cargo_test:
+  stage: test
+  image: rust:1.78-alpine
+  before_script:
+    - apk add --no-cache musl-dev git
+  script:
+    - echo "==> Executing Unit and Integration Tests..."
+    - cargo test --verbose

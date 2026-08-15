@@ -1,0 +1,19 @@
+# SPDX-FileCopyrightText: 2026 Lukáš Havel <havel.lukas@live.com>
+# SPDX-License-Identifier: AGPL-3.0-only
+
+accepted = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "CC0-1.0",
+    "0BSD",
+    "Unicode-DFS-2016",
+    "Unicode-3.0",
+    "CDLA-Permissive-2.0",
+    "Unlicense",
+    "Zlib",
+    "AGPL-3.0-only",
+]

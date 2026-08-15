@@ -1,0 +1,23 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 Lukáš Havel <havel.lukas@live.com>
+# SPDX-License-Identifier: AGPL-3.0-only
+
+# Post-commit hook: restores uncommitted modifications stashed by pre-commit
+
+GIT_DIR="$(git rev-parse --git-dir 2>/dev/null || echo ".git")"
+STASH_MARKER="${GIT_DIR}/pre_commit_stash_marker"
+
+if [ -f "$STASH_MARKER" ]; then
+    STASH_TAG="$(cat "$STASH_MARKER" 2>/dev/null || true)"
+    if [ -n "$STASH_TAG" ]; then
+        if git stash list | grep -q "$STASH_TAG"; then
+            echo ""
+            echo "--> Restoring uncommitted changes stashed during pre-commit..."
+            git stash pop --quiet >/dev/null 2>&1 || true
+            echo "--> Uncommitted working tree state restored."
+        fi
+    fi
+    rm -f "$STASH_MARKER"
+fi
+
+exit 0

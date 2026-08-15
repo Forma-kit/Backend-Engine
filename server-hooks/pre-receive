@@ -1,0 +1,96 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 Lukáš Havel <havel.lukas@live.com>
+# SPDX-License-Identifier: AGPL-3.0-only
+
+# ==============================================================================
+# GitLab Server-Side Pre-Receive Hook: Forma Backend Engine Quality Gate
+# ==============================================================================
+# Installation on GitLab Server:
+#   Copy this script to:
+#   /var/opt/gitlab/git-data/repositories/@hashed/.../<project>.git/custom_hooks/pre-receive
+#   or <project>.git/custom_hooks/pre-receive.d/pre-receive
+#   chmod +x pre-receive
+# ==============================================================================
+
+set -e
+
+ZERO_OID="0000000000000000000000000000000000000000"
+
+echo "--------------------------------------------------------"
+echo "  Forma Server-Side Pre-Receive Quality Verification   "
+echo "--------------------------------------------------------"
+
+# Process all pushed refs from stdin
+while read -r oldrev newrev refname; do
+    # Skip branch/tag deletions
+    if [ "$newrev" = "$ZERO_OID" ]; then
+        continue
+    fi
+
+    # Determine revision range
+    if [ "$oldrev" = "$ZERO_OID" ]; then
+        # New branch: check all commits on this branch not in other branches
+        rev_range="$newrev"
+    else
+        rev_range="$oldrev..$newrev"
+    fi
+
+    echo "==> Auditing incoming commits for ref: $refname ($rev_range)"
+
+    # 1. Audit each commit for DCO / Signed-off-byTrailer
+    COMMITS="$(git rev-list "$rev_range" --not --branches | head -n 50 || git rev-list "$newrev" -n 20)"
+    for commit in $COMMITS; do
+        commit_msg="$(git log -1 --format=%B "$commit")"
+        author_name="$(git log -1 --format=%an "$commit")"
+        author_email="$(git log -1 --format=%ae "$commit")"
+
+        # Check if signed off
+        if ! echo "$commit_msg" | grep -Eq "^Signed-off-by: .*<.*@.*>"; then
+            echo ""
+            echo "❌ [REJECTED] Commit $commit by $author_name <$author_email> is missing DCO sign-off!"
+            echo "   All commits must include 'Signed-off-by: Name <email>' to certify CLA agreement."
+            echo "   Fix: git commit --amend -s"
+            exit 1
+        fi
+    done
+
+    # 2. Audit modified and newly added files in the pushed tree for SPDX compliance
+    CHANGED_FILES="$(git diff-tree -r --no-commit-id --name-only --diff-filter=AM "$oldrev" "$newrev" 2>/dev/null || git ls-tree -r --name-only "$newrev")"
+
+    for file in $CHANGED_FILES; do
+        case "$file" in
+            *.rs|*.sql|*.sh|Cargo.toml|Dockerfile|config/*.toml)
+                # Extract file contents at newrev
+                file_content="$(git show "$newrev:$file" 2>/dev/null || true)"
+                
+                # Check for SPDX header
+                if ! echo "$file_content" | head -n 10 | grep -q "SPDX-License-Identifier: AGPL-3.0-only"; then
+                    echo ""
+                    echo "❌ [REJECTED] File '$file' is missing the required SPDX license header!"
+                    echo "   Expected in first 10 lines: SPDX-License-Identifier: AGPL-3.0-only"
+                    echo "   Please run 'sh scripts/apply-spdx-headers.sh' and re-commit."
+                    exit 1
+                fi
+                ;;
+        esac
+    done
+
+    # 3. Verify THIRD_PARTY_LICENSES.md presence at tree root
+    if ! git ls-tree "$newrev" | grep -q "THIRD_PARTY_LICENSES.md"; then
+        echo ""
+        echo "❌ [REJECTED] Tree is missing 'THIRD_PARTY_LICENSES.md'!"
+        echo "   Please run pre-commit license generation and include THIRD_PARTY_LICENSES.md."
+        exit 1
+    fi
+
+    # 4. Verify LICENSE presence
+    if ! git ls-tree "$newrev" | grep -q "LICENSE"; then
+        echo ""
+        echo "❌ [REJECTED] Repository is missing root LICENSE file!"
+        exit 1
+    fi
+done
+
+echo "✅ Server-side pre-receive checks passed: Commits accepted."
+echo "--------------------------------------------------------"
+exit 0

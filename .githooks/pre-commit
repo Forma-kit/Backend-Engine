@@ -1,0 +1,83 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 Lukáš Havel <havel.lukas@live.com>
+# SPDX-License-Identifier: AGPL-3.0-only
+
+set -e
+
+# Determine repository root
+REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+cd "$REPO_ROOT"
+
+echo "========================================================"
+echo "          Forma Pre-Commit Validation Hook             "
+echo "========================================================"
+
+# Step 1: Safely stash unstaged and untracked modifications
+GIT_DIR="$(git rev-parse --git-dir 2>/dev/null || echo ".git")"
+STASH_MARKER="${GIT_DIR}/pre_commit_stash_marker"
+rm -f "$STASH_MARKER"
+
+# Check if there are changes not in the staging index
+if ! git diff --quiet || ! git diff --cached --quiet; then
+    # There are changes. Check if unstaged changes exist
+    if ! git diff --quiet; then
+        STASH_TAG="forma-precommit-stash-$(date +%s)"
+        echo "[1/5] Stashing uncommitted working tree changes ($STASH_TAG)..."
+        git stash push -k -u -m "$STASH_TAG" >/dev/null 2>&1 || true
+        echo "$STASH_TAG" > "$STASH_MARKER"
+    else
+        echo "[1/5] Working tree clean relative to index. No stash needed."
+    fi
+else
+    echo "[1/5] No unstaged changes detected."
+fi
+
+# Trap to restore stash on unexpected exit/failure
+cleanup_on_failure() {
+    exit_code=$?
+    if [ $exit_code -ne 0 ] && [ -f "$STASH_MARKER" ]; then
+        echo ""
+        echo "--> Aborting commit due to failure. Restoring stashed changes..."
+        if git stash list | grep -q "$(cat "$STASH_MARKER")"; then
+            git stash pop >/dev/null 2>&1 || true
+        fi
+        rm -f "$STASH_MARKER"
+    fi
+    exit $exit_code
+}
+trap cleanup_on_failure EXIT INT TERM
+
+# Step 2: Incremental syntax and type compilation check
+echo "[2/5] Running incremental cargo check..."
+cargo check --lib --tests
+
+# Step 3: Fast test suite execution
+echo "[3/5] Running cargo test..."
+cargo test --quiet
+
+# Step 4: Verify rustdoc generation
+echo "[4/5] Building documentation (cargo doc --no-deps)..."
+cargo doc --no-deps --lib
+
+# Step 5: Verify third-party licenses and SPDX headers
+echo "[5/5] Auditing third-party licenses and SPDX headers..."
+if command -v cargo-about >/dev/null 2>&1; then
+    cargo-about generate about.hbs -o THIRD_PARTY_LICENSES.md
+    git add THIRD_PARTY_LICENSES.md 2>/dev/null || true
+else
+    if [ ! -f "THIRD_PARTY_LICENSES.md" ]; then
+        echo "ERROR: THIRD_PARTY_LICENSES.md missing! Please install cargo-about or generate it."
+        exit 1
+    fi
+fi
+
+# Run fast single-pass SPDX verification script
+sh ./scripts/check-spdx-headers.sh
+
+# Record pre-commit validation signature
+date -u +"%Y-%m-%dT%H:%M:%SZ" > "${GIT_DIR}/last_validated_commit"
+
+echo ""
+echo "✅ Pre-commit validation PASSED cleanly!"
+echo "========================================================"
+exit 0

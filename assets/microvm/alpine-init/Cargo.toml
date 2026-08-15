@@ -1,0 +1,9 @@
+# SPDX-FileCopyrightText: 2026 Lukáš Havel <havel.lukas@live.com>
+# SPDX-License-Identifier: AGPL-3.0-only
+
+[package]
+name = "alpine-init"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]

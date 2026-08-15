@@ -1,0 +1,319 @@
+// SPDX-FileCopyrightText: 2026 Lukáš Havel <havel.lukas@live.com>
+// SPDX-License-Identifier: AGPL-3.0-only
+
+//! SQLx models and domain entities for FORMA database tables.
+
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use sqlx::FromRow;
+
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::Type, PartialEq, Eq)]
+#[sqlx(type_name = "TEXT", rename_all = "snake_case")]
+pub enum SecretType {
+    ApiKey,
+    SshPrivateKey,
+    SshCertificate,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::Type, PartialEq, Eq)]
+#[sqlx(type_name = "TEXT", rename_all = "snake_case")]
+pub enum MountMode {
+    ReadOnly,
+    ReadWrite,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, sqlx::Type, PartialEq, Eq, Hash)]
+#[sqlx(type_name = "TEXT", rename_all = "snake_case")]
+pub enum AgentRole {
+    Orchestrator,
+    CustomerComm,
+    Design,
+    QualityControl,
+    Execution,
+    Monitoring,
+    CostIntelligence,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::Type, PartialEq, Eq)]
+#[sqlx(type_name = "TEXT", rename_all = "snake_case")]
+pub enum AgentOutcome {
+    Pending,
+    Success,
+    Error,
+    ContextOverflow,
+    ProviderError,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::Type, PartialEq, Eq)]
+#[sqlx(type_name = "TEXT", rename_all = "snake_case")]
+pub enum AuditEntryType {
+    StateTransition,
+    AgentDispatch,
+    AgentResponse,
+    UserDecision,
+    ExecutionEvent,
+    SecurityEvent,
+    Error,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, sqlx::Type, PartialEq, Eq)]
+#[sqlx(type_name = "TEXT", rename_all = "snake_case")]
+pub enum DeploymentState {
+    Discovery,
+    Designing,
+    Auditing,
+    PendingApproval,
+    Rejected,
+    Executing,
+    Verifying,
+    Committed,
+    Completed,
+    RolledBack,
+    Failed,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::Type, PartialEq, Eq)]
+#[sqlx(type_name = "TEXT", rename_all = "snake_case")]
+pub enum ComplianceState {
+    Pending,
+    Approved,
+    Rejected,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::Type, PartialEq, Eq)]
+#[sqlx(type_name = "TEXT", rename_all = "snake_case")]
+pub enum ComplianceResult {
+    Approved,
+    Rejected,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::Type, PartialEq, Eq)]
+#[sqlx(type_name = "TEXT", rename_all = "snake_case")]
+pub enum ViolationSeverity {
+    Critical,
+    High,
+    Medium,
+    Low,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::Type, PartialEq, Eq)]
+#[sqlx(type_name = "TEXT", rename_all = "snake_case")]
+pub enum ExecutionOutcome {
+    Pending,
+    Success,
+    Failed,
+    RolledBack,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::Type, PartialEq, Eq)]
+#[sqlx(type_name = "TEXT", rename_all = "snake_case")]
+pub enum ReportType {
+    DriftDetection,
+    BackupVerification,
+    HealthCheck,
+    ScopeCrawlDetection,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::Type, PartialEq, Eq)]
+#[sqlx(type_name = "TEXT", rename_all = "snake_case")]
+pub enum ReportSeverity {
+    Informational,
+    Warning,
+    Critical,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::Type, PartialEq, Eq)]
+#[sqlx(type_name = "TEXT", rename_all = "snake_case")]
+pub enum CostRecordType {
+    BaselineComparison,
+    IdleResourceAlert,
+    ResizingSuggestion,
+    ProviderDealAlert,
+    TokenBurnReport,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::Type, PartialEq, Eq)]
+#[sqlx(type_name = "TEXT", rename_all = "snake_case")]
+pub enum CostRecordStatus {
+    Pending,
+    ApprovedByUser,
+    Dismissed,
+}
+
+// ==================== Entity Models ====================
+
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+pub struct User {
+    pub id: String,
+    pub username: String,
+    pub password_hash: String,
+    pub kek_salt: Vec<u8>,
+    pub created_at: DateTime<Utc>,
+    pub last_active_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+pub struct ProjectWorkspace {
+    pub id: String,
+    pub user_id: String,
+    pub name: String,
+    pub dek_encrypted: Vec<u8>,
+    pub dek_nonce: Vec<u8>,
+    pub tree_manifest_enc: Option<Vec<u8>>,
+    pub tree_nonce: Option<Vec<u8>>,
+    pub last_committed_at: Option<DateTime<Utc>>,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+pub struct SecretVaultEntry {
+    pub id: String,
+    pub user_id: String,
+    pub label: String,
+    pub secret_type: String,
+    pub provider_tag: String,
+    pub payload_encrypted: Vec<u8>,
+    pub payload_nonce: Vec<u8>,
+    pub created_at: DateTime<Utc>,
+    pub last_used_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+pub struct DeploymentRequest {
+    pub id: String,
+    pub user_id: String,
+    pub project_id: Option<String>,
+    pub title: String,
+    pub user_intent_raw: String,
+    pub state: String,
+    pub autonomy_tier: i64,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+    pub completed_at: Option<DateTime<Utc>>,
+    pub locked_by: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+pub struct InfrastructurePlan {
+    pub id: String,
+    pub deployment_request_id: String,
+    pub version: i64,
+    pub opentofu_configs_path: Option<String>,
+    pub ansible_playbooks_path: Option<String>,
+    pub rollback_plan_path: Option<String>,
+    pub test_criteria_path: Option<String>,
+    pub cost_estimate_usd: Option<f64>,
+    pub compliance_state: String,
+    pub compliance_report_id: Option<String>,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+pub struct ComplianceAuditReport {
+    pub id: String,
+    pub plan_id: String,
+    pub overall_result: String,
+    pub evaluated_at: DateTime<Utc>,
+    pub agent_session_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+pub struct ComplianceViolation {
+    pub id: String,
+    pub report_id: String,
+    pub rule_id: String,
+    pub severity: String,
+    pub description: String,
+    pub affected_artifact: String,
+    pub remediation_hint: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+pub struct OrchestratorSession {
+    pub id: String,
+    pub user_id: String,
+    pub deployment_request_id: Option<String>,
+    pub state_summary: Option<String>,
+    pub opened_at: DateTime<Utc>,
+    pub closed_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+pub struct AgentSessionContext {
+    pub id: String,
+    pub orchestrator_session_id: String,
+    pub agent_role: String,
+    pub inference_provider_id: Option<String>,
+    pub model_id: Option<String>,
+    pub system_prompt_hash: String,
+    pub input_payload_hash: String,
+    pub tokens_input: i64,
+    pub tokens_output: i64,
+    pub cost_usd_estimate: f64,
+    pub invoked_at: DateTime<Utc>,
+    pub completed_at: Option<DateTime<Utc>>,
+    pub outcome: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+pub struct AuditDiaryEntry {
+    pub id: i64,
+    pub orchestrator_session_id: String,
+    pub entry_type: String,
+    pub actor: String,
+    pub description: String,
+    pub payload_ref: Option<String>,
+    pub recorded_at: DateTime<Utc>,
+    pub prev_hash: Vec<u8>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+pub struct ExecutionSession {
+    pub id: String,
+    pub deployment_request_id: String,
+    pub plan_id: String,
+    pub microvm_id: String,
+    pub preflight_passed: bool,
+    pub backup_verified: bool,
+    pub backup_snapshot_ref: Option<String>,
+    pub execution_log_path: Option<String>,
+    pub postflight_passed: bool,
+    pub outcome: String,
+    pub started_at: DateTime<Utc>,
+    pub completed_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+pub struct StagingArtifactWorkspace {
+    pub id: String,
+    pub deployment_request_id: String,
+    pub host_path: String,
+    pub is_mounted_in_vm: bool,
+    pub mount_mode: String,
+    pub created_at: DateTime<Utc>,
+    pub finalized_at: Option<DateTime<Utc>>,
+    pub discarded_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+pub struct MonitoringReport {
+    pub id: String,
+    pub project_id: String,
+    pub report_type: String,
+    pub findings_summary: String,
+    pub severity: String,
+    pub generated_at: DateTime<Utc>,
+    pub associated_plan_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+pub struct CostIntelligenceRecord {
+    pub id: String,
+    pub project_id: String,
+    pub record_type: String,
+    pub description: String,
+    pub potential_saving_usd: f64,
+    pub generated_at: DateTime<Utc>,
+    pub associated_plan_id: Option<String>,
+    pub status: String,
+}

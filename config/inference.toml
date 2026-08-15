@@ -1,0 +1,116 @@
+# SPDX-FileCopyrightText: 2026 Lukáš Havel <havel.lukas@live.com>
+# SPDX-License-Identifier: AGPL-3.0-only
+
+[global]
+default_retry_count = 3
+default_timeout_seconds = 60
+enable_cost_tracking = true
+
+[providers.openai]
+driver = "openai"
+api_base = "https://api.openai.com/v1"
+api_key_env = "OPENAI_API_KEY"
+timeout_seconds = 60
+enabled = true
+
+[providers.anthropic]
+driver = "anthropic"
+api_base = "https://api.anthropic.com"
+api_key_env = "ANTHROPIC_API_KEY"
+api_version = "2023-06-01"
+timeout_seconds = 60
+enabled = true
+
+[providers.gemini]
+driver = "gemini"
+api_base = "https://generativelanguage.googleapis.com"
+api_key_env = "GEMINI_API_KEY"
+timeout_seconds = 60
+enabled = true
+
+[providers.generic_http]
+driver = "generic_http"
+api_base = "http://localhost:11434/api/generate"
+timeout_seconds = 120
+enabled = true
+
+[profiles.gpt4o]
+provider = "openai"
+model = "gpt-4o"
+temperature = 0.2
+max_tokens = 4096
+cost_per_1k_input_usd = 0.005
+cost_per_1k_output_usd = 0.015
+
+[profiles.claude_sonnet]
+provider = "anthropic"
+model = "claude-3-5-sonnet-20241022"
+temperature = 0.2
+max_tokens = 8192
+cost_per_1k_input_usd = 0.003
+cost_per_1k_output_usd = 0.015
+
+[profiles.gemini_pro]
+provider = "gemini"
+model = "gemini-1.5-pro"
+temperature = 0.2
+max_tokens = 8192
+cost_per_1k_input_usd = 0.0035
+cost_per_1k_output_usd = 0.0105
+
+[profiles.local_llama]
+provider = "generic_http"
+model = "llama3:latest"
+temperature = 0.2
+max_tokens = 4096
+cost_per_1k_input_usd = 0.0
+cost_per_1k_output_usd = 0.0
+
+[agents.orchestrator]
+profile = "gpt4o"
+fallback_profile = "claude_sonnet"
+token_budget_per_run = 32768
+enabled = true
+system_prompt_path = "config/prompts/orchestrator.md"
+
+[agents.customer_communication]
+profile = "claude_sonnet"
+fallback_profile = "gpt4o"
+token_budget_per_run = 16384
+enabled = true
+system_prompt_path = "config/prompts/customer_communication.md"
+
+[agents.design]
+profile = "claude_sonnet"
+fallback_profile = "gpt4o"
+token_budget_per_run = 32768
+enabled = true
+system_prompt_path = "config/prompts/design.md"
+
+[agents.quality_control]
+profile = "gpt4o"
+fallback_profile = "claude_sonnet"
+token_budget_per_run = 16384
+enabled = true
+system_prompt_path = "config/prompts/quality_control.md"
+
+[agents.execution]
+profile = "gpt4o"
+fallback_profile = "claude_sonnet"
+token_budget_per_run = 16384
+enabled = true
+system_prompt_path = "config/prompts/execution.md"
+
+[agents.monitoring]
+profile = "gemini_pro"
+fallback_profile = "local_llama"
+token_budget_per_run = 8192
+enabled = true
+system_prompt_path = "config/prompts/monitoring.md"
+
+[agents.cost_intelligence]
+profile = "gemini_pro"
+fallback_profile = "local_llama"
+token_budget_per_run = 8192
+enabled = true
+system_prompt_path = "config/prompts/cost_intelligence.md"

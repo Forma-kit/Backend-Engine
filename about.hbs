@@ -1,0 +1,25 @@
+# Third-Party Open Source Licenses
+
+This document contains the third-party software components and dependencies utilized in the **Forma Backend Engine**, along with their respective licensing terms.
+
+---
+
+{{#each licenses}}
+{{#unless (eq id "AGPL-3.0-only")}}
+## {{name}}
+
+### Used by:
+{{#each used_by}}
+{{#unless (eq crate.name "backend-engine")}}
+- **{{crate.name}}** `v{{crate.version}}` ({{crate.repository}})
+{{/unless}}
+{{/each}}
+
+### License Text:
+```text
+{{text}}
+```
+
+---
+{{/unless}}
+{{/each}}

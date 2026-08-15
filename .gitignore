@@ -1,0 +1,68 @@
+# Rust build artifacts
+/target/
+target/
+**/*.rs.bk
+*.pdb
+
+# Environment & Local Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+*.id_rsa
+*.id_ed25519
+
+# Database & Runtime State
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.redb
+*.redb.lock
+
+# MicroVM Runtime Sockets & Temporary Disks
+*.sock
+*.socket
+*.img
+*.qcow2
+rootfs.ext4
+/staged_workspaces/
+/vault_data/
+/local_data/
+/data/
+
+# IDE & Editor Configurations
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+*.bak
+.helix/
+.fleet/
+
+# Operating System Files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+[Dd]esktop.ini
+
+# Cargo Package Backup
+*.crate
+
+# Temporary test directories
+/tmp/
+/tests/tmp/
+
+# Documentation & CI artifacts
+/wiki-dist/
+wiki-dist/
+*.tar.gz

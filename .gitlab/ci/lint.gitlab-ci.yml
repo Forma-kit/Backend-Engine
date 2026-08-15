@@ -1,0 +1,14 @@
+# SPDX-FileCopyrightText: 2026 Lukáš Havel <havel.lukas@live.com>
+# SPDX-License-Identifier: AGPL-3.0-only
+
+lint:spdx_and_clippy:
+  stage: lint
+  image: rust:1.78-alpine
+  before_script:
+    - apk add --no-cache musl-dev git
+    - rustup component add clippy
+  script:
+    - echo "==> Validating SPDX License Headers..."
+    - sh scripts/check-spdx-headers.sh
+    - echo "==> Running Clippy Lints..."
+    - cargo clippy -- -D warnings

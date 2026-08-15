@@ -1,0 +1,18 @@
+# SPDX-FileCopyrightText: 2026 Lukáš Havel <havel.lukas@live.com>
+# SPDX-License-Identifier: AGPL-3.0-only
+
+[server]
+host = "0.0.0.0"
+port = 8080
+
+[database]
+url = "sqlite:forma.db?mode=rwc"
+redb_path = "forma_sessions.redb"
+
+[storage]
+root_dir = "./storage_root"
+
+[microvm]
+kernel_path = "./assets/microvm/vmlinux"
+rootfs_path = "./assets/microvm/rootfs.ext4"
+default_timeout_secs = 300

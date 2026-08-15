@@ -1,0 +1,41 @@
+# SPDX-FileCopyrightText: 2026 Lukáš Havel <havel.lukas@live.com>
+# SPDX-License-Identifier: AGPL-3.0-only
+
+# Stage 1: Build binary with Rust toolchain
+FROM rust:1.78-alpine AS builder
+
+RUN apk add --no-cache musl-dev pkgconfig openssl-dev openssl-libs-static
+
+WORKDIR /app
+COPY Cargo.toml Cargo.lock ./
+COPY src ./src
+COPY config ./config
+
+RUN cargo build --release
+
+# Stage 2: Runtime Container (Alpine Linux)
+FROM alpine:3.20
+
+RUN apk add --no-cache \
+    ca-certificates \
+    openssh-client \
+    curl \
+    sqlite \
+    tini
+
+WORKDIR /app
+
+# Copy compiled backend engine binary and configuration
+COPY --from=builder /app/target/release/backend-engine /usr/local/bin/backend-engine
+COPY config /app/config
+
+# Create data directories
+RUN mkdir -p /app/storage_root /app/data
+
+EXPOSE 8080
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
+    CMD curl -f http://localhost:8080/api/v1/health || exit 1
+
+ENTRYPOINT ["/sbin/tini", "--"]
+CMD ["/usr/local/bin/backend-engine"]
