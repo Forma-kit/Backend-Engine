@@ -5,7 +5,7 @@ test:cargo_test:
   stage: test
   image: alpine:latest
   before_script:
-    - apk add --no-cache curl musl-dev git
+    - apk add --no-cache curl gcc musl-dev libgcc git
     - curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
     - source "$CARGO_HOME/env"
   script:
