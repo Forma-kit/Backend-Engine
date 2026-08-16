@@ -39,7 +39,10 @@ chacha20poly1305 = "0.10"
 argon2 = { version = "0.5", features = ["std"] }
 sha2 = "0.10"
 hkdf = "0.12"
+hmac = "0.12"
+base64 = "0.22"
 rand = "0.8"
+dashmap = "5.5"
 
 # Memory-Safe Secrets
 secrecy = { version = "0.8", features = ["serde"] }

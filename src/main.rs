@@ -23,6 +23,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     init_tracing();
     tracing::info!("Starting FORMA Autonomous Backend Engine...");
 
+    // Validate essential cryptographic secrets from environment
+    if std::env::var("FORMA_MASTER_KEY").is_err() {
+        tracing::warn!("FORMA_MASTER_KEY environment variable is not set; using development fallback key");
+    }
+    if std::env::var("FORMA_TOKEN_SECRET").is_err() {
+        tracing::warn!("FORMA_TOKEN_SECRET environment variable is not set; using development fallback signing secret");
+    }
+
     let config = EngineConfig::load("config/engine.toml").unwrap_or_default();
     let state = AppState::new(config.clone()).await?;
 

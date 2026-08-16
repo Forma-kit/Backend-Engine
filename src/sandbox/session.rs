@@ -5,6 +5,7 @@
 
 use sqlx::SqlitePool;
 use std::time::Duration;
+
 use crate::{
     db::models::{AuditEntryType, MountMode},
     error::EngineError,
@@ -18,15 +19,25 @@ use crate::{
 
 /// Active execution session inside an isolated microVM sandbox.
 pub struct ShellSession {
+    /// Running hypervisor process handle.
     pub hypervisor: Option<HypervisorHandle>,
+    /// Running virtiofsd filesystem sharing daemon.
     pub virtiofsd: Option<VirtiofsdHandle>,
+    /// Vsock IPC channel for command and credential delivery.
     pub vsock: VsockChannel,
+    /// Filesystem mount permission mode (`ReadOnly` vs `ReadWrite`).
     pub mount_mode: MountMode,
+    /// Maximum execution timeout before command termination.
     pub timeout: Duration,
 }
 
 impl ShellSession {
     /// Launches an ephemeral microVM session with the specified workspace mount mode.
+    ///
+    /// # Parameters
+    /// - `staging_path`: Host filesystem path to mount into the microVM guest.
+    /// - `mount_mode`: ReadOnly or ReadWrite filesystem permission.
+    /// - `timeout_secs`: Execution timeout duration in seconds.
     pub async fn new_ephemeral(
         staging_path: &str,
         mount_mode: MountMode,
@@ -54,11 +65,21 @@ impl ShellSession {
     }
 
     /// Spawns a read-only inspection shell session for auditing.
+    ///
+    /// # Parameters
+    /// - `workspace_path`: Path to the staged repository to inspect.
+    /// - `timeout_secs`: Timeout in seconds for read operations.
     pub async fn new_readonly(workspace_path: &str, timeout_secs: u64) -> Result<Self, EngineError> {
         Self::new_ephemeral(workspace_path, MountMode::ReadOnly, timeout_secs).await
     }
 
     /// Executes a command in the microVM guest with timeout enforcement.
+    ///
+    /// # Parameters
+    /// - `cmd`: Text shell command string.
+    ///
+    /// # Returns
+    /// A tuple of `(stdout, stderr, exit_code)`.
     pub async fn execute(&self, cmd: &str) -> Result<(String, String, i32), EngineError> {
         self.vsock.send_command(cmd).await?;
         tokio::time::timeout(self.timeout, self.vsock.receive_output())
@@ -84,12 +105,18 @@ pub struct AuditShellSession {
 }
 
 impl AuditShellSession {
+    /// Spawns an audit-safe shell session attached to a read-only workspace mount.
     pub async fn new(workspace_path: &str, timeout_secs: u64) -> Result<Self, EngineError> {
         let session = ShellSession::new_readonly(workspace_path, timeout_secs).await?;
         Ok(Self { session })
     }
 
-    /// Executes a safe read-only inspection command; rejects mutating commands.
+    /// Executes a safe read-only inspection command; rejects and logs mutating commands.
+    ///
+    /// # Parameters
+    /// - `pool`: SQLite connection pool for audit logging.
+    /// - `session_id`: Active OrchestratorSession UUID.
+    /// - `cmd`: Inspection command to evaluate and run.
     pub async fn execute_read_command(
         &self,
         pool: &SqlitePool,
@@ -97,7 +124,10 @@ impl AuditShellSession {
         cmd: &str,
     ) -> Result<(String, String, i32), EngineError> {
         let trimmed = cmd.trim();
-        let disallowed = ["rm ", "chmod", "chown", "mv ", "touch", "tee", "sed -i", "tofu apply", "terraform apply", "ansible-playbook"];
+        let disallowed = [
+            "rm ", "chmod", "chown", "mv ", "touch", "tee", "sed -i",
+            "tofu apply", "terraform apply", "ansible-playbook",
+        ];
 
         for bad in disallowed {
             if trimmed.contains(bad) {

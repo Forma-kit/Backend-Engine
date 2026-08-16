@@ -32,10 +32,15 @@ COPY config /app/config
 # Create data directories
 RUN mkdir -p /app/storage_root /app/data
 
+# Non-root unprivileged container execution (SH-4, FR-025, SC-013)
+RUN addgroup -S forma && adduser -S forma -G forma && chown -R forma:forma /app
+
 EXPOSE 8080
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
     CMD curl -f http://localhost:8080/api/v1/health || exit 1
+
+USER forma
 
 ENTRYPOINT ["/sbin/tini", "--"]
 CMD ["/usr/local/bin/backend-engine"]

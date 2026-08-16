@@ -4,6 +4,7 @@
 [server]
 host = "0.0.0.0"
 port = 8080
+cors_allowed_origins = ["http://localhost:3000", "http://localhost:5173"]
 
 [database]
 url = "sqlite:forma.db?mode=rwc"
