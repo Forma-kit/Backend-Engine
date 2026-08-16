@@ -21,7 +21,7 @@ This program is free software: you can redistribute it and/or modify it under th
 Contributions are governed by the **Harmony Contributor License Agreement (Option 5: Broad Outbound License Grant)**.
 
 * Under this agreement, contributors retain full copyright ownership of their contributions while granting the project steward (Lukáš Havel) a comprehensive, perpetual license to use, sublicense, relicense, and commercially monetize the combined software.
-* Agreement with the CLA is certified by adding your name to [CONTRIBUTORS.md](file:///../CONTRIBUTORS.md) and including a DCO sign-off trailer on all commits.
+* Agreement with the CLA is certified by adding your name to [CONTRIBUTING.md](../CONTRIBUTING.md) and including a DCO sign-off trailer on all commits.
 
 ---
 

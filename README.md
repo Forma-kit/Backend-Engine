@@ -116,7 +116,7 @@ We welcome contributions to Forma! All contributors must agree to the [Contribut
 git commit -s -m "feat(sandbox): add configurable vsock buffer limits"
 ```
 
-Please see [CONTRIBUTORS.md](./CONTRIBUTORS.md) for current maintainer listings and contribution procedures.
+Please see [CONTRIBUTING.md](./CONTRIBUTING.md) for current maintainer listings and contribution procedures.
 
 ---
 
