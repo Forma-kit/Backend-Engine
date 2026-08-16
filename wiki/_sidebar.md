@@ -1,7 +1,7 @@
 <!-- SPDX-FileCopyrightText: 2026 Lukáš Havel <havel.lukas@live.com> -->
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 
-### [Forma Engine Home](home)
+### [Forma Engine Home](Home)
 
 * **[Architecture Overview](architecture)**
   * [Core Subsystems](architecture#subsystems)
