@@ -1,0 +1,53 @@
+# SPDX-FileCopyrightText: 2026 Lukáš Havel <havel.lukas@live.com>
+# SPDX-License-Identifier: AGPL-3.0-only
+
+name: Container Package & Build
+
+on:
+  push:
+    paths:
+      - 'src/**'
+      - 'Dockerfile'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'config/**'
+      - 'assets/**'
+      - '.github/workflows/package.yml'
+  pull_request:
+    paths:
+      - 'src/**'
+      - 'Dockerfile'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'config/**'
+      - 'assets/**'
+      - '.github/workflows/package.yml'
+
+jobs:
+  docker_image:
+    name: Kaniko Alpine Container Build (Deterministic)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Build Container Image with Kaniko
+        run: |
+          echo "==> Building Docker Image with Kaniko (Deterministic)..."
+          mkdir -p "${{ github.workspace }}/build-output"
+          docker run --rm \
+            -v "${{ github.workspace }}":/workspace \
+            gcr.io/kaniko-project/executor:v1.23.2-debug \
+            --context /workspace \
+            --dockerfile /workspace/Dockerfile \
+            --no-push \
+            --tar-path /workspace/build-output/forma-backend-engine-${{ github.sha }}.tar \
+            --reproducible
+          gzip -f "${{ github.workspace }}/build-output/forma-backend-engine-${{ github.sha }}.tar"
+
+      - name: Upload Container Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: forma-backend-engine-container-${{ github.sha }}
+          path: build-output/forma-backend-engine-${{ github.sha }}.tar.gz
+          retention-days: 14

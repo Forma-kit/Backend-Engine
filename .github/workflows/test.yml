@@ -1,0 +1,48 @@
+# SPDX-FileCopyrightText: 2026 Lukáš Havel <havel.lukas@live.com>
+# SPDX-License-Identifier: AGPL-3.0-only
+
+name: Test Suite
+
+on:
+  push:
+    paths:
+      - 'src/**'
+      - 'tests/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - '.github/workflows/test.yml'
+  pull_request:
+    paths:
+      - 'src/**'
+      - 'tests/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - '.github/workflows/test.yml'
+
+jobs:
+  cargo_test:
+    name: Unit & Integration Tests (Alpine musl)
+    runs-on: ubuntu-latest
+    container:
+      image: alpine:latest
+    steps:
+      - name: Install System Prerequisites
+        run: |
+          apk add --no-cache curl gcc musl-dev libgcc openssl-dev openssl-libs-static git bash sqlite
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust Toolchain
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+          echo "$HOME/.cargo/bin" >> $GITHUB_PATH
+
+      - name: Execute Unit and Integration Tests
+        run: |
+          echo "==> Executing Unit and Integration Tests..."
+          export PATH="$HOME/.cargo/bin:$PATH"
+          export FORMA_MASTER_KEY="0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+          export FORMA_TOKEN_SECRET="test-secret-key-for-continuous-integration-verification-32b"
+          cargo test --locked --verbose
