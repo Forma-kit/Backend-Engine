@@ -12,7 +12,7 @@ echo "========================================================"
 echo "          Forma Pre-Commit Validation Hook             "
 echo "========================================================"
 
-# Step 1: Safely stash unstaged and untracked modifications
+# Step 1: Safely stash unstaged modifications
 GIT_DIR="$(git rev-parse --git-dir 2>/dev/null || echo ".git")"
 STASH_MARKER="${GIT_DIR}/pre_commit_stash_marker"
 rm -f "$STASH_MARKER"
@@ -47,31 +47,67 @@ cleanup_on_failure() {
 }
 trap cleanup_on_failure EXIT INT TERM
 
-# Step 2: Incremental syntax and type compilation check
-echo "[2/5] Running incremental cargo check..."
-cargo check --lib --tests
+# Analyze staged files for code vs documentation-only modifications
+STAGED_FILES="$(git diff --cached --name-only)"
 
-# Step 3: Fast test suite execution
-echo "[3/5] Running cargo test..."
-cargo test --quiet
+HAS_CODE_CHANGES=0
+if echo "$STAGED_FILES" | grep -qE '(^src/|^tests/|^assets/|^Cargo\.toml$|^Cargo\.lock$|^build\.rs$)'; then
+    HAS_CODE_CHANGES=1
+fi
 
-# Step 4: Verify rustdoc generation
-echo "[4/5] Building documentation (cargo doc --no-deps)..."
-cargo doc --no-deps --lib
+HAS_WIKI_CHANGES=0
+if echo "$STAGED_FILES" | grep -qE '(^wiki/|^scripts/generate-wiki-docs\.sh$)'; then
+    HAS_WIKI_CHANGES=1
+fi
 
-# Step 5: Verify third-party licenses and SPDX headers
-echo "[5/5] Auditing third-party licenses and SPDX headers..."
-if command -v cargo-about >/dev/null 2>&1; then
-    cargo-about generate about.hbs -o THIRD_PARTY_LICENSES.md
-    git add THIRD_PARTY_LICENSES.md 2>/dev/null || true
+HAS_CARGO_DEP_CHANGES=0
+if echo "$STAGED_FILES" | grep -qE '(^Cargo\.toml$|^Cargo\.lock$|^about\.)'; then
+    HAS_CARGO_DEP_CHANGES=1
+fi
+
+if [ "$HAS_CODE_CHANGES" -eq 1 ]; then
+    # Step 2: Incremental syntax and type compilation check
+    echo "[2/5] Running incremental cargo check..."
+    cargo check --lib --tests
+
+    # Step 3: Fast test suite execution
+    echo "[3/5] Running cargo test..."
+    cargo test --quiet
+
+    # Step 4: Verify rustdoc generation
+    echo "[4/5] Building documentation (cargo doc --no-deps)..."
+    cargo doc --no-deps --lib
 else
-    if [ ! -f "THIRD_PARTY_LICENSES.md" ]; then
+    echo "[2/5] No Rust code modifications in staged commit (skipping cargo check)."
+    echo "[3/5] Skipping cargo test suite (documentation/non-code changes only)."
+    echo "[4/5] Skipping cargo doc compilation (no source docstring modifications)."
+fi
+
+# Step 5: Verify third-party licenses, wiki distribution, and SPDX headers
+echo "[5/5] Auditing licenses, wiki docs, and SPDX headers..."
+
+# If wiki changed, sync wiki-dist
+if [ "$HAS_WIKI_CHANGES" -eq 1 ]; then
+    echo "      -> Syncing wiki-dist documentation package..."
+    sh ./scripts/generate-wiki-docs.sh >/dev/null 2>&1 || true
+    if [ -d "wiki-dist" ]; then
+        git add wiki-dist 2>/dev/null || true
+    fi
+fi
+
+# If Cargo dependencies changed or THIRD_PARTY_LICENSES is missing, update licenses
+if [ "$HAS_CARGO_DEP_CHANGES" -eq 1 ] || [ ! -f "THIRD_PARTY_LICENSES.md" ]; then
+    if command -v cargo-about >/dev/null 2>&1; then
+        echo "      -> Updating THIRD_PARTY_LICENSES.md via cargo-about..."
+        cargo-about generate about.hbs -o THIRD_PARTY_LICENSES.md
+        git add THIRD_PARTY_LICENSES.md 2>/dev/null || true
+    elif [ ! -f "THIRD_PARTY_LICENSES.md" ]; then
         echo "ERROR: THIRD_PARTY_LICENSES.md missing! Please install cargo-about or generate it."
         exit 1
     fi
 fi
 
-# Run fast single-pass SPDX verification script
+# Fast SPDX license headers verification
 sh ./scripts/check-spdx-headers.sh
 
 # Record pre-commit validation signature

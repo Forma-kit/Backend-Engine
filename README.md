@@ -103,7 +103,7 @@ This repository includes platform-agnostic client-side Git hooks that automate r
 sh .githooks/install-hooks.sh
 ```
 
-- **`pre-commit`**: Stashes uncommitted modifications, runs `cargo clean`, `cargo check`, `cargo test`, generates `cargo doc`, audits third-party licenses (`cargo-about`), and validates SPDX header compliance.
+- **`pre-commit`**: Stashes uncommitted modifications, detects staged file types, runs `cargo check`, `cargo test`, `cargo doc`, and `cargo-about` only for code/dependency changes (skipping compilation stages for documentation-only commits for fast workflows), and verifies SPDX header compliance.
 - **`post-commit`**: Restores any uncommitted modifications stashed during `pre-commit`.
 
 ---

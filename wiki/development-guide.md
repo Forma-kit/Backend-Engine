@@ -61,11 +61,10 @@ sh .githooks/install-hooks.sh
 ### Pre-Commit Validation (`.githooks/pre-commit`)
 Before any commit is created, the hook automatically:
 1. **Stashes** any unstaged changes to ensure only committed code is verified.
-2. Runs **`cargo check --lib --tests`** (incremental syntax check).
-3. Runs **`cargo test --quiet`** (incremental test suite).
-4. Runs **`cargo doc --no-deps --lib`** (docstring integrity).
-5. Verifies third-party licenses with **`cargo-about`**.
-6. Audits **SPDX license headers**.
+2. Checks staged files for code vs. documentation-only changes.
+3. For Rust code/dependency modifications: runs **`cargo check`**, **`cargo test`**, **`cargo doc`**, and **`cargo-about`**.
+4. For documentation/wiki/non-code modifications: skips heavy compilation and test stages for near-instant commits.
+5. Audits **SPDX license headers** across the repository.
 
 ### Commit Signing
 All commits must be cryptographically signed:
