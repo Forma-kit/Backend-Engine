@@ -11,3 +11,20 @@ test:cargo_test:
   script:
     - echo "==> Executing Unit and Integration Tests..."
     - cargo test --locked --verbose
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes:
+        - src/**/*
+        - tests/**/*
+        - Cargo.toml
+        - Cargo.lock
+        - .gitlab-ci.yml
+        - .gitlab/ci/**/*
+    - if: '$CI_COMMIT_BRANCH'
+      changes:
+        - src/**/*
+        - tests/**/*
+        - Cargo.toml
+        - Cargo.lock
+        - .gitlab-ci.yml
+        - .gitlab/ci/**/*

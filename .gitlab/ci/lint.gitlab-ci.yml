@@ -14,3 +14,22 @@ lint:spdx_and_clippy:
     - sh scripts/check-spdx-headers.sh
     - echo "==> Running Clippy Lints..."
     - cargo clippy --locked -- -D warnings
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes:
+        - src/**/*
+        - tests/**/*
+        - Cargo.toml
+        - Cargo.lock
+        - scripts/**/*
+        - .gitlab-ci.yml
+        - .gitlab/ci/**/*
+    - if: '$CI_COMMIT_BRANCH'
+      changes:
+        - src/**/*
+        - tests/**/*
+        - Cargo.toml
+        - Cargo.lock
+        - scripts/**/*
+        - .gitlab-ci.yml
+        - .gitlab/ci/**/*

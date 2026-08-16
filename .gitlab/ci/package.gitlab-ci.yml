@@ -35,5 +35,23 @@ package:docker_image:
       - forma-backend-engine-$CI_COMMIT_SHORT_SHA.tar.gz
     expire_in: 14 days
   rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes:
+        - src/**/*
+        - Dockerfile
+        - Cargo.toml
+        - Cargo.lock
+        - config/**/*
+        - assets/**/*
+        - .gitlab-ci.yml
+        - .gitlab/ci/package.gitlab-ci.yml
     - if: '$CI_COMMIT_BRANCH'
-
+      changes:
+        - src/**/*
+        - Dockerfile
+        - Cargo.toml
+        - Cargo.lock
+        - config/**/*
+        - assets/**/*
+        - .gitlab-ci.yml
+        - .gitlab/ci/package.gitlab-ci.yml

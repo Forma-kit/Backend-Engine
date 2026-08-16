@@ -52,6 +52,20 @@ docs:generate_wiki:
       - forma-wiki-markdown-$CI_COMMIT_SHORT_SHA.tar.gz
       - wiki-dist/
     expire_in: 30 days
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes:
+        - wiki/**/*
+        - scripts/generate-wiki-docs.sh
+        - THIRD_PARTY_LICENSES.md
+        - .gitlab/ci/docs.gitlab-ci.yml
+    - if: '$CI_COMMIT_BRANCH'
+      changes:
+        - wiki/**/*
+        - scripts/generate-wiki-docs.sh
+        - THIRD_PARTY_LICENSES.md
+        - .gitlab/ci/docs.gitlab-ci.yml
 
 docs:rustdoc_artifact:
   stage: docs
@@ -71,3 +85,16 @@ docs:rustdoc_artifact:
       - forma-rustdocs-$CI_COMMIT_SHORT_SHA.tar.gz
       - target/doc/
     expire_in: 30 days
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes:
+        - src/**/*
+        - Cargo.toml
+        - Cargo.lock
+        - .gitlab/ci/docs.gitlab-ci.yml
+    - if: '$CI_COMMIT_BRANCH'
+      changes:
+        - src/**/*
+        - Cargo.toml
+        - Cargo.lock
+        - .gitlab/ci/docs.gitlab-ci.yml
