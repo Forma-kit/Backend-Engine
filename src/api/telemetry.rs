@@ -87,16 +87,22 @@ pub fn sanitize_telemetry_text(input: &str) -> String {
 // Telemetry Ingestion Helper
 // ---------------------------------------------------------------------------
 
+/// Parameters for recording an anonymized architectural telemetry observation.
+#[derive(Debug, Clone)]
+pub struct TelemetryEvent<'a> {
+    pub stack_archetype: &'a str,
+    pub component_types: &'a [&'a str],
+    pub autonomy_tier: i32,
+    pub execution_outcome: &'a str,
+    pub duration_seconds: Option<i64>,
+    pub blueprint_summary: Option<&'a str>,
+}
+
 /// Records an anonymized architectural telemetry observation if enabled by runtime settings.
 pub async fn record_telemetry(
     pool: &sqlx::SqlitePool,
     runtime_settings: &HashMap<String, String>,
-    stack_archetype: &str,
-    component_types: &[&str],
-    autonomy_tier: i32,
-    execution_outcome: &str,
-    duration_seconds: Option<i64>,
-    blueprint_summary: Option<&str>,
+    event: TelemetryEvent<'_>,
 ) -> Result<(), EngineError> {
     let enabled = runtime_settings
         .get("telemetry.enabled")
@@ -107,9 +113,9 @@ pub async fn record_telemetry(
         return Ok(());
     }
 
-    let sanitized_archetype = sanitize_telemetry_text(stack_archetype);
-    let sanitized_summary = blueprint_summary.map(sanitize_telemetry_text);
-    let component_types_json = serde_json::to_string(component_types)
+    let sanitized_archetype = sanitize_telemetry_text(event.stack_archetype);
+    let sanitized_summary = event.blueprint_summary.map(sanitize_telemetry_text);
+    let component_types_json = serde_json::to_string(event.component_types)
         .unwrap_or_else(|_| "[]".to_string());
     let id = Uuid::new_v4().to_string();
 
@@ -124,9 +130,9 @@ pub async fn record_telemetry(
     .bind(&id)
     .bind(&sanitized_archetype)
     .bind(&component_types_json)
-    .bind(autonomy_tier)
-    .bind(execution_outcome)
-    .bind(duration_seconds)
+    .bind(event.autonomy_tier)
+    .bind(event.execution_outcome)
+    .bind(event.duration_seconds)
     .bind(&sanitized_summary)
     .execute(pool)
     .await
