@@ -592,3 +592,84 @@ pub fn mask_api_key(key: &str) -> String {
     format!("sk-...{suffix}")
 }
 
+/// Project central memory hub for shared architecture, stack, and config knowledge.
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+pub struct ProjectCentralMemory {
+    pub id: String,
+    pub project_id: String,
+    pub architecture_summary: Option<String>,
+    pub stack_outline_json: Option<String>,
+    pub config_defaults_json: Option<String>,
+    pub updated_at: DateTime<Utc>,
+    pub updated_by_user_id: String,
+}
+
+/// Individual document in a project's central memory.
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+pub struct ProjectDocument {
+    pub id: String,
+    pub project_id: String,
+    pub title: String,
+    pub slug: String,
+    pub doc_type: String,
+    pub content_markdown: String,
+    pub version: i64,
+    pub created_by_user_id: String,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+    pub updated_by_user_id: String,
+}
+
+/// Summary listing DTO for project documents (omits raw content_markdown).
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+pub struct ProjectDocumentSummary {
+    pub id: String,
+    pub project_id: String,
+    pub title: String,
+    pub slug: String,
+    pub doc_type: String,
+    pub version: i64,
+    pub updated_at: DateTime<Utc>,
+    pub updated_by_user_id: String,
+}
+
+/// Isolated task execution and conversational thread context.
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+pub struct TaskChat {
+    pub id: String,
+    pub project_id: String,
+    pub created_by_user_id: String,
+    pub title: String,
+    pub objective_summary: Option<String>,
+    pub status: String,
+    pub log_directory: String,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+/// Individual message or agent event in a task chat thread.
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+pub struct ChatMessage {
+    pub id: String,
+    pub task_id: String,
+    pub sender_role: String,
+    pub sender_id: Option<String>,
+    pub content: String,
+    pub metadata_json: Option<String>,
+    pub sequence_number: i64,
+    pub created_at: DateTime<Utc>,
+}
+
+/// Anonymized telemetry record for architectural patterns and execution metrics.
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+pub struct StackTelemetryRecord {
+    pub id: String,
+    pub stack_archetype: String,
+    pub component_types_json: String,
+    pub autonomy_tier: i32,
+    pub execution_outcome: String,
+    pub duration_seconds: Option<i64>,
+    pub sanitized_blueprint_summary: Option<String>,
+    pub recorded_at: DateTime<Utc>,
+}
+

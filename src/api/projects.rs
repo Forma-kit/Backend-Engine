@@ -452,3 +452,46 @@ pub async fn delete_project_handler(
 
     Ok(StatusCode::NO_CONTENT)
 }
+
+/// Helper to verify a user's membership and retrieve their role on a project workspace.
+/// Returns NotFound (404) for non-members to prevent project existence enumeration (IDOR protection).
+pub async fn project_member_guard(
+    pool: &sqlx::SqlitePool,
+    project_id: &str,
+    user_id: &str,
+) -> Result<ProjectRole, EngineError> {
+    // 1. Check if user is the direct owner in project_workspaces
+    let is_owner: Option<bool> = sqlx::query_scalar(
+        "SELECT 1 FROM project_workspaces WHERE id = ? AND (owner_id = ? OR user_id = ?)"
+    )
+    .bind(project_id)
+    .bind(user_id)
+    .bind(user_id)
+    .fetch_optional(pool)
+    .await
+    .map_err(EngineError::Database)?;
+
+    if is_owner.is_some() {
+        return Ok(ProjectRole::Owner);
+    }
+
+    // 2. Check project_members table
+    let member_role: Option<String> = sqlx::query_scalar(
+        "SELECT project_role FROM project_members WHERE project_id = ? AND user_id = ?"
+    )
+    .bind(project_id)
+    .bind(user_id)
+    .fetch_optional(pool)
+    .await
+    .map_err(EngineError::Database)?;
+
+    if let Some(role_str) = member_role {
+        let role: ProjectRole = role_str
+            .parse()
+            .map_err(|_| EngineError::NotFound("Invalid role record".into()))?;
+        return Ok(role);
+    }
+
+    Err(EngineError::NotFound(format!("Project {project_id} not found")))
+}
+

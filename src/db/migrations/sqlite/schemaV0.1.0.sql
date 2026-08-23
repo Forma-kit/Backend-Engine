@@ -1,7 +1,7 @@
 -- SPDX-FileCopyrightText: 2026 Lukáš Havel <havel.lukas@live.com>
 -- SPDX-License-Identifier: AGPL-3.0-only
 
--- Consolidated FORMA SQLite Schema V1
+-- Consolidated FORMA SQLite Schema V0.1.0
 
 CREATE TABLE IF NOT EXISTS users (
     id TEXT PRIMARY KEY,
@@ -54,6 +54,74 @@ CREATE TABLE IF NOT EXISTS project_members (
     FOREIGN KEY(project_id) REFERENCES project_workspaces(id) ON DELETE CASCADE,
     FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE,
     FOREIGN KEY(granted_by_user_id) REFERENCES users(id) ON DELETE RESTRICT
+);
+
+CREATE TABLE IF NOT EXISTS project_central_memories (
+    id TEXT PRIMARY KEY,
+    project_id TEXT UNIQUE NOT NULL,
+    architecture_summary TEXT,
+    stack_outline_json TEXT,
+    config_defaults_json TEXT,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_by_user_id TEXT NOT NULL,
+    FOREIGN KEY(project_id) REFERENCES project_workspaces(id) ON DELETE CASCADE,
+    FOREIGN KEY(updated_by_user_id) REFERENCES users(id) ON DELETE RESTRICT
+);
+
+CREATE TABLE IF NOT EXISTS project_documents (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    slug TEXT NOT NULL,
+    doc_type TEXT NOT NULL,
+    content_markdown TEXT NOT NULL,
+    version INTEGER NOT NULL DEFAULT 1,
+    created_by_user_id TEXT NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_by_user_id TEXT NOT NULL,
+    FOREIGN KEY(project_id) REFERENCES project_workspaces(id) ON DELETE CASCADE,
+    FOREIGN KEY(created_by_user_id) REFERENCES users(id) ON DELETE RESTRICT,
+    FOREIGN KEY(updated_by_user_id) REFERENCES users(id) ON DELETE RESTRICT,
+    UNIQUE(project_id, slug)
+);
+
+CREATE TABLE IF NOT EXISTS task_chats (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL,
+    created_by_user_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    objective_summary TEXT,
+    status TEXT NOT NULL DEFAULT 'active',
+    log_directory TEXT NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY(project_id) REFERENCES project_workspaces(id) ON DELETE CASCADE,
+    FOREIGN KEY(created_by_user_id) REFERENCES users(id) ON DELETE RESTRICT
+);
+
+CREATE TABLE IF NOT EXISTS chat_messages (
+    id TEXT PRIMARY KEY,
+    task_id TEXT NOT NULL,
+    sender_role TEXT NOT NULL,
+    sender_id TEXT,
+    content TEXT NOT NULL,
+    metadata_json TEXT,
+    sequence_number INTEGER NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY(task_id) REFERENCES task_chats(id) ON DELETE CASCADE,
+    UNIQUE(task_id, sequence_number)
+);
+
+CREATE TABLE IF NOT EXISTS stack_telemetry_records (
+    id TEXT PRIMARY KEY,
+    stack_archetype TEXT NOT NULL,
+    component_types_json TEXT NOT NULL,
+    autonomy_tier INTEGER NOT NULL,
+    execution_outcome TEXT NOT NULL,
+    duration_seconds INTEGER,
+    sanitized_blueprint_summary TEXT,
+    recorded_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE TABLE IF NOT EXISTS secret_vault_entries (
@@ -279,3 +347,7 @@ CREATE TABLE IF NOT EXISTS runtime_engine_settings (
     updated_by_user_id TEXT,
     FOREIGN KEY(updated_by_user_id) REFERENCES users(id) ON DELETE SET NULL
 );
+
+CREATE INDEX IF NOT EXISTS idx_task_chats_project_id ON task_chats(project_id);
+CREATE INDEX IF NOT EXISTS idx_chat_messages_task_id_seq ON chat_messages(task_id, sequence_number);
+CREATE INDEX IF NOT EXISTS idx_project_documents_project_id ON project_documents(project_id);

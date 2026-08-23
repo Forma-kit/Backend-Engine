@@ -37,11 +37,19 @@ use crate::{
             approve_deployment_handler, create_deployment_handler, get_deployment_handler,
             get_token_usage_handler, list_deployments_handler, reject_deployment_handler,
         },
+        project_docs::{
+            create_doc, delete_doc, get_doc, get_memory, list_docs, update_doc, update_memory,
+        },
         projects::{
             add_project_member_handler, create_project_handler, delete_project_handler,
             get_project_handler, list_projects_handler, remove_project_member_handler,
             transfer_project_ownership_handler, update_project_handler,
         },
+        tasks::{
+            append_message, create_task, delete_task, get_task, list_logs, list_messages,
+            list_tasks, update_task,
+        },
+        telemetry::list_telemetry,
         vault::{delete_vault_secret_handler, list_vault_secrets_handler, store_vault_secret_handler},
         ws::ws_session_handler,
     },
@@ -96,6 +104,7 @@ pub fn create_router(state: AppState) -> Router {
         .route("/api/v1/admin/users/:user_id/role", patch(patch_admin_user_role_handler))
         .route("/api/v1/admin/users/:user_id/deactivate", patch(patch_admin_user_deactivate_handler))
         .route("/api/v1/admin/projects", get(get_admin_projects_handler))
+        .route("/api/v1/admin/telemetry", get(list_telemetry))
         .route(
             "/api/v1/admin/inference/providers",
             get(get_admin_providers_handler).post(create_admin_provider_handler),
@@ -118,6 +127,15 @@ pub fn create_router(state: AppState) -> Router {
         .route("/api/v1/projects/:project_id/members", post(add_project_member_handler))
         .route("/api/v1/projects/:project_id/members/:user_id", delete(remove_project_member_handler))
         .route("/api/v1/projects/:project_id/transfer", post(transfer_project_ownership_handler))
+        // Task Chat & Conversation routes
+        .route("/api/v1/projects/:project_id/tasks", get(list_tasks).post(create_task))
+        .route("/api/v1/projects/:project_id/tasks/:task_id", get(get_task).patch(update_task).delete(delete_task))
+        .route("/api/v1/projects/:project_id/tasks/:task_id/messages", get(list_messages).post(append_message))
+        .route("/api/v1/projects/:project_id/tasks/:task_id/logs", get(list_logs))
+        // Project Central Memory & Document routes
+        .route("/api/v1/projects/:project_id/memory", get(get_memory).patch(update_memory))
+        .route("/api/v1/projects/:project_id/docs", get(list_docs).post(create_doc))
+        .route("/api/v1/projects/:project_id/docs/:doc_id", get(get_doc).patch(update_doc).delete(delete_doc))
         // Project Inference Override routes
         .route(
             "/api/v1/projects/:project_id/inference",

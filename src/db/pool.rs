@@ -73,7 +73,7 @@ impl DbPool {
             .map_err(EngineError::Database)?;
 
         let migrations = [
-            (1, include_str!("migrations/sqlite/schema_v1.sql")),
+            (1, include_str!("migrations/sqlite/schemaV0.1.0.sql")),
         ];
 
         for (version, sql) in migrations {

@@ -1,7 +1,7 @@
 -- SPDX-FileCopyrightText: 2026 Lukáš Havel <havel.lukas@live.com>
 -- SPDX-License-Identifier: AGPL-3.0-only
 
--- Consolidated FORMA Schema V1 (MySQL / MariaDB)
+-- Consolidated FORMA MySQL / MariaDB Schema V0.1.0
 
 CREATE TABLE IF NOT EXISTS users (
     id VARCHAR(36) PRIMARY KEY,
@@ -55,6 +55,74 @@ CREATE TABLE IF NOT EXISTS project_members (
     FOREIGN KEY(project_id) REFERENCES project_workspaces(id) ON DELETE CASCADE,
     FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE,
     FOREIGN KEY(granted_by_user_id) REFERENCES users(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS project_central_memories (
+    id VARCHAR(36) PRIMARY KEY,
+    project_id VARCHAR(36) UNIQUE NOT NULL,
+    architecture_summary LONGTEXT,
+    stack_outline_json LONGTEXT,
+    config_defaults_json LONGTEXT,
+    updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    updated_by_user_id VARCHAR(36) NOT NULL,
+    FOREIGN KEY(project_id) REFERENCES project_workspaces(id) ON DELETE CASCADE,
+    FOREIGN KEY(updated_by_user_id) REFERENCES users(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS project_documents (
+    id VARCHAR(36) PRIMARY KEY,
+    project_id VARCHAR(36) NOT NULL,
+    title VARCHAR(255) NOT NULL,
+    slug VARCHAR(128) NOT NULL,
+    doc_type VARCHAR(64) NOT NULL,
+    content_markdown LONGTEXT NOT NULL,
+    version BIGINT NOT NULL DEFAULT 1,
+    created_by_user_id VARCHAR(36) NOT NULL,
+    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    updated_by_user_id VARCHAR(36) NOT NULL,
+    FOREIGN KEY(project_id) REFERENCES project_workspaces(id) ON DELETE CASCADE,
+    FOREIGN KEY(created_by_user_id) REFERENCES users(id) ON DELETE RESTRICT,
+    FOREIGN KEY(updated_by_user_id) REFERENCES users(id) ON DELETE RESTRICT,
+    UNIQUE KEY uk_project_documents_slug (project_id, slug)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS task_chats (
+    id VARCHAR(36) PRIMARY KEY,
+    project_id VARCHAR(36) NOT NULL,
+    created_by_user_id VARCHAR(36) NOT NULL,
+    title VARCHAR(255) NOT NULL,
+    objective_summary TEXT,
+    status VARCHAR(32) NOT NULL DEFAULT 'active',
+    log_directory VARCHAR(512) NOT NULL,
+    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    FOREIGN KEY(project_id) REFERENCES project_workspaces(id) ON DELETE CASCADE,
+    FOREIGN KEY(created_by_user_id) REFERENCES users(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS chat_messages (
+    id VARCHAR(36) PRIMARY KEY,
+    task_id VARCHAR(36) NOT NULL,
+    sender_role VARCHAR(32) NOT NULL,
+    sender_id VARCHAR(64),
+    content LONGTEXT NOT NULL,
+    metadata_json LONGTEXT,
+    sequence_number BIGINT NOT NULL,
+    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    FOREIGN KEY(task_id) REFERENCES task_chats(id) ON DELETE CASCADE,
+    UNIQUE KEY uk_chat_messages_task_seq (task_id, sequence_number)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS stack_telemetry_records (
+    id VARCHAR(36) PRIMARY KEY,
+    stack_archetype VARCHAR(255) NOT NULL,
+    component_types_json LONGTEXT NOT NULL,
+    autonomy_tier INT NOT NULL,
+    execution_outcome VARCHAR(32) NOT NULL,
+    duration_seconds BIGINT,
+    sanitized_blueprint_summary LONGTEXT,
+    recorded_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS secret_vault_entries (
@@ -115,7 +183,7 @@ CREATE TABLE IF NOT EXISTS compliance_violations (
     id VARCHAR(36) PRIMARY KEY,
     report_id VARCHAR(36) NOT NULL,
     rule_id VARCHAR(128) NOT NULL,
-    severity VARCHAR(64) NOT NULL,
+    severity VARCHAR(32) NOT NULL,
     description TEXT NOT NULL,
     affected_artifact VARCHAR(512) NOT NULL,
     remediation_hint TEXT NOT NULL,
@@ -137,10 +205,10 @@ CREATE TABLE IF NOT EXISTS agent_session_contexts (
     id VARCHAR(36) PRIMARY KEY,
     orchestrator_session_id VARCHAR(36) NOT NULL,
     agent_role VARCHAR(64) NOT NULL,
-    inference_provider_id VARCHAR(64),
+    inference_provider_id VARCHAR(36),
     model_id VARCHAR(128),
-    system_prompt_hash VARCHAR(128) NOT NULL,
-    input_payload_hash VARCHAR(128) NOT NULL,
+    system_prompt_hash VARCHAR(64) NOT NULL,
+    input_payload_hash VARCHAR(64) NOT NULL,
     tokens_input BIGINT NOT NULL DEFAULT 0,
     tokens_output BIGINT NOT NULL DEFAULT 0,
     cost_usd_estimate DOUBLE NOT NULL DEFAULT 0.0,
@@ -154,11 +222,11 @@ CREATE TABLE IF NOT EXISTS audit_diary_entries (
     id BIGINT PRIMARY KEY AUTO_INCREMENT,
     orchestrator_session_id VARCHAR(36) NOT NULL,
     entry_type VARCHAR(64) NOT NULL,
-    actor VARCHAR(128) NOT NULL,
+    actor VARCHAR(64) NOT NULL,
     description TEXT NOT NULL,
     payload_ref VARCHAR(512),
     recorded_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
-    prev_hash VARBINARY(64) NOT NULL,
+    prev_hash VARBINARY(32) NOT NULL,
     FOREIGN KEY(orchestrator_session_id) REFERENCES orchestrator_sessions(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -166,7 +234,7 @@ CREATE TABLE IF NOT EXISTS execution_sessions (
     id VARCHAR(36) PRIMARY KEY,
     deployment_request_id VARCHAR(36) NOT NULL,
     plan_id VARCHAR(36) NOT NULL,
-    microvm_id VARCHAR(128) NOT NULL,
+    microvm_id VARCHAR(64) NOT NULL,
     preflight_passed TINYINT(1) NOT NULL DEFAULT 0,
     backup_verified TINYINT(1) NOT NULL DEFAULT 0,
     backup_snapshot_ref VARCHAR(512),
@@ -184,7 +252,7 @@ CREATE TABLE IF NOT EXISTS staging_artifact_workspaces (
     deployment_request_id VARCHAR(36) NOT NULL,
     host_path VARCHAR(512) NOT NULL,
     is_mounted_in_vm TINYINT(1) NOT NULL DEFAULT 0,
-    mount_mode VARCHAR(64) NOT NULL DEFAULT 'ReadOnly',
+    mount_mode VARCHAR(32) NOT NULL DEFAULT 'ReadOnly',
     created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
     finalized_at DATETIME(6),
     discarded_at DATETIME(6),
@@ -196,7 +264,7 @@ CREATE TABLE IF NOT EXISTS monitoring_reports (
     project_id VARCHAR(36) NOT NULL,
     report_type VARCHAR(64) NOT NULL,
     findings_summary TEXT NOT NULL,
-    severity VARCHAR(64) NOT NULL,
+    severity VARCHAR(32) NOT NULL,
     generated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
     associated_plan_id VARCHAR(36),
     FOREIGN KEY(project_id) REFERENCES project_workspaces(id) ON DELETE CASCADE
@@ -210,7 +278,7 @@ CREATE TABLE IF NOT EXISTS cost_intelligence_records (
     potential_saving_usd DOUBLE NOT NULL DEFAULT 0.0,
     generated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
     associated_plan_id VARCHAR(36),
-    status VARCHAR(64) NOT NULL DEFAULT 'Pending',
+    status VARCHAR(32) NOT NULL DEFAULT 'Pending',
     FOREIGN KEY(project_id) REFERENCES project_workspaces(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -219,7 +287,7 @@ CREATE TABLE IF NOT EXISTS global_inference_providers (
     provider_tag VARCHAR(64) UNIQUE NOT NULL,
     driver VARCHAR(64) NOT NULL,
     api_base_url VARCHAR(512),
-    api_key_encrypted LONGBLOB,
+    api_key_encrypted VARBINARY(256),
     api_key_nonce VARBINARY(32),
     api_version VARCHAR(64),
     default_model_id VARCHAR(128),
@@ -236,7 +304,7 @@ CREATE TABLE IF NOT EXISTS project_inference_overrides (
     agent_role VARCHAR(64),
     provider_tag VARCHAR(64) NOT NULL,
     api_base_url VARCHAR(512),
-    api_key_encrypted LONGBLOB,
+    api_key_encrypted VARBINARY(256),
     api_key_nonce VARBINARY(32),
     model_id VARCHAR(128),
     temperature DOUBLE,
@@ -245,7 +313,7 @@ CREATE TABLE IF NOT EXISTS project_inference_overrides (
     updated_by_user_id VARCHAR(36) NOT NULL,
     FOREIGN KEY(project_id) REFERENCES project_workspaces(id) ON DELETE CASCADE,
     FOREIGN KEY(updated_by_user_id) REFERENCES users(id) ON DELETE RESTRICT,
-    UNIQUE(project_id, agent_role)
+    UNIQUE KEY uk_proj_agent (project_id, agent_role)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS agent_prompt_customizations (
@@ -258,13 +326,17 @@ CREATE TABLE IF NOT EXISTS agent_prompt_customizations (
     updated_by_user_id VARCHAR(36) NOT NULL,
     FOREIGN KEY(project_id) REFERENCES project_workspaces(id) ON DELETE CASCADE,
     FOREIGN KEY(updated_by_user_id) REFERENCES users(id) ON DELETE RESTRICT,
-    UNIQUE(project_id, agent_role)
+    UNIQUE KEY uk_proj_agent_prompt (project_id, agent_role)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS runtime_engine_settings (
     setting_key VARCHAR(128) PRIMARY KEY,
-    setting_value LONGTEXT NOT NULL,
+    setting_value TEXT NOT NULL,
     updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
     updated_by_user_id VARCHAR(36),
     FOREIGN KEY(updated_by_user_id) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE INDEX idx_task_chats_project_id ON task_chats(project_id);
+CREATE INDEX idx_chat_messages_task_id_seq ON chat_messages(task_id, sequence_number);
+CREATE INDEX idx_project_documents_project_id ON project_documents(project_id);

@@ -11,7 +11,9 @@ The Forma Backend Engine is structured into six independent, decoupled subsystem
 
 ### 1. Core Engine & HTTP API (`src/api/`)
 * **Role**: Axum 0.7 HTTP server exposing RESTful endpoints, WebSocket session relays, and live dynamic CORS allow-listing.
-* **Authentication**: HMAC-SHA256 signed session tokens with Redb-backed instant revocation and user self-service profile/password rotation.
+* **Authentication & RBAC**: HMAC-SHA256 signed session tokens with Redb-backed instant revocation, user self-service profile/password rotation, and multi-user workspace RBAC (`Owner`, `Maintainer`, `Guest`).
+* **Collaboration & Knowledge Management**: Multi-task execution threads with monotonic conversation message history, server-provisioned log isolation, project central memory hubs, and optimistic-concurrency-controlled document catalogues.
+* **Telemetry**: Anonymized, PII-sanitized architectural telemetry recording and administrative reporting.
 
 ### 2. Orchestration & Agent Broker (`src/orchestration/`)
 * **Role**: Coordinates the `DeploymentRequest` finite state machine (`Discovery → Designing → Auditing → PendingApproval → Executing → Verifying → Committed → Completed`).
@@ -37,7 +39,7 @@ The Forma Backend Engine is structured into six independent, decoupled subsystem
 * **Key Derivation**: Argon2id KDF and HKDF-Expand dynamically derive Key Encryption Keys (KEKs) and wrap ephemeral Data Encryption Keys (DEKs) via AES-256-GCM with zero hardcoded key constants.
 
 ### 6. Embedded Database Subsystem (`src/db/`)
-* **Role**: SQLite WAL mode persistence via SQLx with idempotent schema version tracking and SHA-256 cryptographic hash chaining for tamper-evident audit logs.
+* **Role**: SQLite WAL mode persistence via SQLx with idempotent schema version tracking, monotonic message sequencing, and SHA-256 cryptographic hash chaining for tamper-evident audit logs.
 * **Session Store**: Embedded `redb` database for fast session revocation tracking.
 * **Runtime Settings**: Persistent engine settings table (`runtime_engine_settings`) with restart recovery and in-memory dynamic propagation.
 
