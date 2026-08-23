@@ -38,6 +38,12 @@ pub enum EngineError {
     #[error("Authentication error: {0}")]
     Auth(String),
 
+    #[error("Forbidden: {0}")]
+    Forbidden(String),
+
+    #[error("Unprocessable entity: {0}")]
+    Unprocessable(String),
+
     #[error("Configuration error: {0}")]
     Config(String),
 
@@ -65,7 +71,9 @@ impl IntoResponse for EngineError {
         let (status, err_code) = match &self {
             EngineError::NotFound(_) => (StatusCode::NOT_FOUND, "NOT_FOUND"),
             EngineError::Auth(_) => (StatusCode::UNAUTHORIZED, "UNAUTHORIZED"),
+            EngineError::Forbidden(_) => (StatusCode::FORBIDDEN, "FORBIDDEN"),
             EngineError::Conflict(_) => (StatusCode::CONFLICT, "CONFLICT"),
+            EngineError::Unprocessable(_) => (StatusCode::UNPROCESSABLE_ENTITY, "UNPROCESSABLE_ENTITY"),
             EngineError::Config(_) => (StatusCode::BAD_REQUEST, "BAD_REQUEST"),
             EngineError::Api(_) => (StatusCode::BAD_REQUEST, "BAD_REQUEST"),
             EngineError::Orchestration(_) => (StatusCode::UNPROCESSABLE_ENTITY, "ORCHESTRATION_ERROR"),

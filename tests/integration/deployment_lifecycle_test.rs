@@ -14,7 +14,7 @@ use uuid::Uuid;
 
 #[tokio::test]
 async fn test_deployment_lifecycle_and_audit_hash_chain() {
-    let pool = DbPool::new("sqlite::memory:").await.unwrap();
+    let pool = DbPool::new("sqlite::memory:", backend_engine::db::Driver::Sqlite).await.unwrap();
     pool.run_migrations().await.unwrap();
 
     let user_id = "test-user-fsm";

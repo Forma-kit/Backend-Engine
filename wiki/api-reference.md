@@ -3,7 +3,7 @@
 
 # API Reference
 
-The **Forma Backend Engine** exposes a high-performance RESTful API and bi-directional real-time WebSocket event streams for multi-agent infrastructure orchestration.
+The **Forma Backend Engine** exposes a high-performance RESTful API and bi-directional real-time WebSocket event streams for multi-agent infrastructure orchestration with granular multi-user Role-Based Access Control (RBAC) and dynamic multi-tier LLM inference governance.
 
 ---
 
@@ -13,12 +13,12 @@ The **Forma Backend Engine** exposes a high-performance RESTful API and bi-direc
 * **WebSocket Base URL**: `ws://localhost:8080/ws`
 * **Authentication Scheme**: Signed Bearer session token
   ```http
-  Authorization: Bearer forma_token.<user_id_b64>.<expiry_unix>.<signature_b64>
+  Authorization: Bearer forma_token.<user_id_b64>.<expiry_unix>.<role_b64>.<signature_b64>
   ```
 
 ---
 
-## <a name="rest-api"></a> REST API Endpoints
+## REST API Endpoints
 
 ### 1. System Health
 
@@ -35,10 +35,31 @@ Returns runtime engine status and semantic version. Does not require authenticat
 
 ---
 
-### 2. Authentication & Session Management
+### 2. Authentication & User Profile Management
+
+#### `POST /api/v1/auth/register`
+Creates a new user profile with Argon2id password hashing. If the optional one-time `bootstrap_key` is supplied and matches the container startup initialization secret, the user is elevated to Platform Administrator (`admin`).
+
+* **Request Body**:
+  ```json
+  {
+    "username": "operator",
+    "email": "operator@forma.dev",
+    "password": "SecurePassword123!",
+    "bootstrap_key": "64_character_hex_key_optional"
+  }
+  ```
+* **Response (`201 Created`)**:
+  ```json
+  {
+    "user_id": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d",
+    "username": "operator",
+    "platform_role": "admin"
+  }
+  ```
 
 #### `POST /api/v1/auth/login`
-Authenticates a user, provisions the account if new, dynamically derives the per-user Key Encryption Key (KEK) into memory, and returns an HMAC-SHA256 signed session token.
+Authenticates a user, verifies the Argon2id password hash, derives the user's Key Encryption Key (KEK) into session memory, and returns an HMAC-SHA256 signed session token.
 
 * **Request Body**:
   ```json
@@ -50,294 +71,181 @@ Authenticates a user, provisions the account if new, dynamically derives the per
 * **Response (`200 OK`)**:
   ```json
   {
-    "token": "forma_token.b3BlcmF0b3I.1786886400.x8K_9j4mL...",
+    "token": "forma_token.b3BlcmF0b3I.1786886400.YWRtaW4.x8K_9j4mL...",
     "user_id": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d",
-    "username": "operator"
+    "username": "operator",
+    "platform_role": "admin"
   }
   ```
-* **Error Responses**:
-  * `401 Unauthorized`: Password verification failure or invalid credentials.
 
 #### `POST /api/v1/auth/logout`
-Revokes the calling user's active session token in the `redb` revocation store and evicts their cached KEK from memory.
+Revokes the calling user's session token by writing its signature to the `redb` revocation store and evicts their cached KEK.
 
-* **Headers**: `Authorization: Bearer <token>`
-* **Response (`200 OK`)**
+* **Response (`200 OK`)**: Empty response body.
+
+#### `GET /api/v1/auth/me`
+Retrieves the authenticated user's self-service profile information.
+
+* **Response (`200 OK`)**:
+  ```json
+  {
+    "id": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d",
+    "username": "operator",
+    "email": "operator@forma.dev",
+    "platform_role": "maintainer",
+    "is_active": true,
+    "created_at": "2026-08-20T12:00:00Z",
+    "updated_at": "2026-08-23T01:00:00Z",
+    "last_active_at": "2026-08-23T03:00:00Z"
+  }
+  ```
+
+#### `PATCH /api/v1/auth/me`
+Updates the authenticated user's email address with format and uniqueness validation.
+
+* **Request Body**:
+  ```json
+  {
+    "email": "operator.new@forma.dev"
+  }
+  ```
+* **Response (`200 OK`)**: Updated profile response object.
+
+#### `POST /api/v1/auth/me/password`
+Rotates the authenticated user's password, invalidates all existing JWT session tokens in the Redb revocation set, evicts cached KEKs, and issues a fresh session token.
+
+* **Request Body**:
+  ```json
+  {
+    "current_password": "OldPassword123!",
+    "new_password": "NewPassword2026!"
+  }
+  ```
+* **Response (`200 OK`)**:
+  ```json
+  {
+    "status": "password_changed",
+    "message": "Password updated. All previous sessions have been revoked.",
+    "platform_role": "maintainer",
+    "token": "forma_token.<new_signature>"
+  }
+  ```
 
 ---
 
-### 3. Project Workspaces
+### 3. Platform Administration & Global Governance (Admin Only)
+
+#### `GET /api/v1/admin/users`
+Lists all registered users on the platform.
+
+#### `GET /api/v1/admin/users/:user_id`
+Retrieves detailed profile metadata for a specific user.
+
+#### `PATCH /api/v1/admin/users/:user_id/role`
+Updates a user's platform role (`admin`, `maintainer`, `guest`). Enforces the last-admin guard (returns `422` if attempting to demote the platform's last active admin).
+
+#### `PATCH /api/v1/admin/users/:user_id/deactivate`
+Deactivates a user account, preventing future logins and revoking active sessions. Protected by the last-admin guard.
+
+#### `GET /api/v1/admin/projects`
+Lists all project workspaces platform-wide, including owner identities and collaborator counts.
+
+#### `GET /api/v1/admin/inference/providers`
+Lists all globally configured LLM inference providers with masked API key previews (`sk-...XXXX`).
+
+#### `POST /api/v1/admin/inference/providers`
+Registers a new global LLM inference provider with AES-256-GCM envelope encryption.
+
+* **Request Body**:
+  ```json
+  {
+    "provider_tag": "openai_global",
+    "driver": "openai",
+    "api_base_url": "https://api.openai.com/v1",
+    "api_key": "sk-proj-...",
+    "default_model_id": "gpt-4o",
+    "is_enabled": true
+  }
+  ```
+* **Response (`201 Created`)**: Global provider public record with `api_key_preview`.
+
+#### `PATCH /api/v1/admin/inference/providers/:provider_id`
+Updates global inference provider properties (API key, default model, base URL, enabled state).
+
+#### `DELETE /api/v1/admin/inference/providers/:provider_id`
+Deletes a global inference provider with cascade protection (returns `409 Conflict` if referenced by active project overrides).
+
+#### `GET /api/v1/admin/config/settings`
+Retrieves all effective persistent runtime engine settings.
+
+#### `PATCH /api/v1/admin/config/settings`
+Updates persistent runtime engine settings (CORS allowed origins, microVM timeout, storage root dir, log level) with live in-memory propagation.
+
+#### `GET /api/v1/admin/config/engine`
+Retrieves complete effective engine runtime configuration with masked sensitive values.
+
+---
+
+### 4. Project Workspace Collaboration & RBAC
 
 #### `GET /api/v1/projects`
-Retrieves all encrypted project workspaces belonging to the authenticated user.
+Lists all projects where the authenticated user is Owner, Maintainer, or Guest.
 
-* **Headers**: `Authorization: Bearer <token>`
-* **Response (`200 OK`)**:
-  ```json
-  [
-    {
-      "id": "e3a89e47-5d28-4444-93aa-c081e7d0f91b",
-      "user_id": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d",
-      "name": "production-infrastructure",
-      "last_committed_at": "2026-08-16T18:30:00Z",
-      "created_at": "2026-08-15T12:00:00Z"
-    }
-  ]
-  ```
+#### `GET /api/v1/projects/:project_id`
+Retrieves project details. Returns `404 Not Found` for non-members (strict IDOR protection).
 
 #### `POST /api/v1/projects`
-Generates a new Data Encryption Key (DEK), wraps it with the user's active session KEK, and initializes an encrypted workspace root on disk.
+Provisions an encrypted workspace, dynamically generates a Data Encryption Key (DEK) wrapped by the user's session KEK, and designates the caller as Owner.
 
-* **Request Body**:
-  ```json
-  {
-    "name": "production-infrastructure"
-  }
-  ```
-* **Response (`201 Created`)**:
-  ```json
-  {
-    "id": "e3a89e47-5d28-4444-93aa-c081e7d0f91b",
-    "name": "production-infrastructure"
-  }
-  ```
-* **Error Responses**:
-  * `409 Conflict`: A workspace with this name already exists for the user.
+#### `PATCH /api/v1/projects/:project_id`
+Modifies project name or description (Owner only).
+
+#### `POST /api/v1/projects/:project_id/members`
+Invites or updates a collaborator's project role (`maintainer` or `guest`) (Owner only).
+
+#### `DELETE /api/v1/projects/:project_id/members/:user_id`
+Removes a collaborator from the project (Owner only).
+
+#### `POST /api/v1/projects/:project_id/transfer`
+Transfers project ownership to another registered user (Owner only).
 
 #### `DELETE /api/v1/projects/:project_id`
-Deletes an encrypted workspace from disk and database. Rejects deletion if active deployment requests are running.
-
-* **Response (`200 OK`)**
-* **Error Responses**:
-  * `409 Conflict`: Cannot delete project workspace while active deployments are in progress.
-  * `404 Not Found`: Project workspace ID does not exist.
+Deletes the workspace, its secrets, and associated repositories (Owner only).
 
 ---
 
-### 4. Secret Vault
+### 5. Project LLM Inference Governance & Agent Customization
 
-#### `GET /api/v1/vault`
-Lists metadata for all secrets stored by the user without exposing ciphertext or plaintext payloads.
+#### `GET /api/v1/projects/:project_id/inference`
+Lists all inference overrides (workspace-wide and per-agent) configured for a project.
 
-* **Response (`200 OK`)**:
-  ```json
-  [
-    {
-      "id": "11a2b3c4-5d6e-7f8a-9b0c-1d2e3f4a5b6c",
-      "user_id": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d",
-      "label": "aws-production-api-key",
-      "secret_type": "api_key",
-      "provider_tag": "aws",
-      "created_at": "2026-08-16T10:00:00Z",
-      "last_used_at": "2026-08-16T18:45:00Z"
-    }
-  ]
-  ```
+#### `PUT /api/v1/projects/:project_id/inference`
+Sets or replaces workspace-wide LLM inference credentials with project DEK encryption (Owner/Maintainer only).
 
-#### `POST /api/v1/vault`
-Encrypts a plaintext credential using AES-256-GCM envelope encryption wrapped by the session KEK and saves it to the vault table.
+#### `DELETE /api/v1/projects/:project_id/inference`
+Removes workspace-wide inference override.
 
-* **Request Body**:
-  ```json
-  {
-    "label": "aws-production-api-key",
-    "secret_type": "api_key",
-    "provider_tag": "aws",
-    "payload": "AKIAIOSFODNN7EXAMPLE:wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"
-  }
-  ```
-* **Response (`201 Created`)**:
-  ```json
-  {
-    "id": "11a2b3c4-5d6e-7f8a-9b0c-1d2e3f4a5b6c",
-    "label": "aws-production-api-key"
-  }
-  ```
+#### `PUT /api/v1/projects/:project_id/inference/agents/:agent_role`
+Sets or replaces agent-role-specific LLM inference credentials (Tier 1 override) (Owner/Maintainer only).
 
-#### `DELETE /api/v1/vault/:entry_id`
-Removes an encrypted secret from the vault.
+#### `DELETE /api/v1/projects/:project_id/inference/agents/:agent_role`
+Removes agent-role-specific inference override.
 
-* **Response (`200 OK`)**
+#### `GET /api/v1/projects/:project_id/agents`
+Lists effective configuration summaries for all 7 specialized agent roles (`orchestrator`, `customer_comm`, `design`, `quality_control`, `execution`, `monitoring`, `cost_intelligence`).
+
+#### `GET /api/v1/projects/:project_id/agents/:agent_role`
+Retrieves single agent detailed configuration including full effective system prompt text.
+
+#### `PATCH /api/v1/projects/:project_id/agents/:agent_role`
+Customizes agent system prompt (up to 64 KiB), model ID, or temperature [0.0, 2.0] (Owner/Maintainer only).
+
+#### `DELETE /api/v1/projects/:project_id/agents/:agent_role/prompt`
+Resets agent prompt to platform filesystem default (`config/prompts/<role>.md`).
 
 ---
 
-### 5. Deployment Lifecycle & Orchestration
+### 6. WebSocket Real-Time Relay
 
-#### `POST /api/v1/deployments`
-Initiates a new deployment pipeline in `Discovery` state and creates an associated `OrchestratorSession`.
-
-* **Request Body**:
-  ```json
-  {
-    "title": "Deploy High-Availability PostgreSQL Cluster",
-    "user_intent": "Provision 3-node PostgreSQL cluster with streaming replication on AWS",
-    "project_id": "e3a89e47-5d28-4444-93aa-c081e7d0f91b",
-    "autonomy_tier": 2
-  }
-  ```
-* **Response (`201 Created`)**:
-  ```json
-  {
-    "deployment_id": "d748f2c0-8a19-4b6e-bcf3-194fa82e9b01",
-    "session_id": "sess_01HX9ABC123",
-    "state": "Discovery"
-  }
-  ```
-
-#### `GET /api/v1/deployments`
-Lists all deployment requests for the authenticated user ordered by creation timestamp.
-
-* **Response (`200 OK`)**:
-  ```json
-  [
-    {
-      "id": "d748f2c0-8a19-4b6e-bcf3-194fa82e9b01",
-      "user_id": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d",
-      "project_id": "e3a89e47-5d28-4444-93aa-c081e7d0f91b",
-      "title": "Deploy High-Availability PostgreSQL Cluster",
-      "user_intent_raw": "Provision 3-node PostgreSQL cluster with streaming replication on AWS",
-      "state": "PendingApproval",
-      "autonomy_tier": 2,
-      "created_at": "2026-08-16T18:00:00Z",
-      "updated_at": "2026-08-16T18:05:00Z",
-      "completed_at": null,
-      "locked_by": null
-    }
-  ]
-  ```
-
-#### `GET /api/v1/deployments/:deployment_id`
-Fetches complete lifecycle status, associated project, and current state of a deployment.
-
-#### `POST /api/v1/deployments/:deployment_id/approve`
-Mandatory operator approval gate: acquires an exclusive execution lock (`locked_by`) and advances the finite state machine from `PendingApproval` to `Executing`.
-
-* **Response (`200 OK`)**:
-  ```json
-  {
-    "status": "approved",
-    "deployment_id": "d748f2c0-8a19-4b6e-bcf3-194fa82e9b01",
-    "new_state": "Executing"
-  }
-  ```
-
-#### `POST /api/v1/deployments/:deployment_id/reject`
-Rejects the proposal, transitions state to `Rejected`, releases execution locks, and halts the deployment workflow.
-
-* **Response (`200 OK`)**:
-  ```json
-  {
-    "status": "rejected",
-    "deployment_id": "d748f2c0-8a19-4b6e-bcf3-194fa82e9b01",
-    "new_state": "Rejected"
-  }
-  ```
-
-#### `GET /api/v1/deployments/:deployment_id/audit`
-Retrieves chronological audit diary entries. Supports `?verify=true` to cryptographically validate the SHA-256 hash chain against tamper attempts.
-
-* **Query Parameters**:
-  * `verify=true` (optional): Validates SHA-256 link integrity across all diary records.
-* **Response (`200 OK`)**:
-  ```json
-  {
-    "deployment_id": "d748f2c0-8a19-4b6e-bcf3-194fa82e9b01",
-    "chain_valid": true,
-    "entries": [
-      {
-        "id": "aud_01",
-        "entry_type": "state_transition",
-        "summary": "Transitioned from Discovery to Designing",
-        "hash": "8f434346648f6b96df89dda901c5176b10a6d83961dd3c1ac88b59b2dc327aa4",
-        "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
-        "created_at": "2026-08-16T18:00:01Z"
-      }
-    ]
-  }
-  ```
-
-#### `GET /api/v1/deployments/:deployment_id/token-usage`
-Returns token consumption metrics across all 7 agent roles and calculates estimated USD cost.
-
-* **Response (`200 OK`)**:
-  ```json
-  {
-    "deployment_id": "d748f2c0-8a19-4b6e-bcf3-194fa82e9b01",
-    "total_prompt_tokens": 14250,
-    "total_completion_tokens": 3820,
-    "total_tokens": 18070,
-    "estimated_cost_usd": 0.0845,
-    "by_agent": {
-      "orchestrator": { "tokens": 4200, "cost_usd": 0.021 },
-      "design": { "tokens": 8950, "cost_usd": 0.0447 },
-      "quality_control": { "tokens": 4920, "cost_usd": 0.0188 }
-    }
-  }
-  ```
-
----
-
-### 6. Inference Configuration & Hot-Patching
-
-#### `GET /api/v1/config/providers`
-Lists configured LLM inference providers (`openai`, `anthropic`, `gemini`, etc.).
-
-#### `GET /api/v1/config/agents`
-Lists agent roles, model profile bindings, fallback profiles, token limits, and enablement status.
-
-#### `PATCH /api/v1/config/agents/:agent_role`
-Hot-patches an agent's model profile or token budget without restarting the backend engine.
-
-* **Path Parameter**: `agent_role` (`orchestrator`, `customer_comm`, `design`, `quality_control`, `execution`, `monitoring`, `cost_intelligence`)
-* **Request Body**:
-  ```json
-  {
-    "profile": "claude-3-7-sonnet",
-    "fallback_profile": "gpt-4o",
-    "token_budget_per_run": 50000,
-    "enabled": true
-  }
-  ```
-* **Response (`200 OK`)**:
-  ```json
-  {
-    "status": "updated",
-    "agent": "design",
-    "binding": {
-      "profile": "claude-3-7-sonnet",
-      "fallback_profile": "gpt-4o",
-      "token_budget_per_run": 50000,
-      "enabled": true
-    }
-  }
-  ```
-
----
-
-## <a name="websocket-events"></a> WebSocket Stream Relay
-
-Connect to full-duplex session streams:
-```text
-ws://localhost:8080/ws/sessions/:session_id
-```
-
-### Client Messages (Sent to Server)
-```json
-{
-  "type": "user_message",
-  "payload": {
-    "content": "Add multi-AZ failover to the PostgreSQL configuration"
-  }
-}
-```
-
-### Server Telemetry Messages (Streamed to Client)
-```json
-{
-  "type": "agent_chunk",
-  "payload": {
-    "agent_role": "CustomerComm",
-    "delta": "I am updating the OpenTofu module with an additional standby node in us-east-1b."
-  }
-}
-```
+#### `GET /ws/sessions/:session_id?token=<forma_token>`
+Establishes a bi-directional WebSocket connection for interactive agent streaming. Requires a valid token query parameter and verifies that the authenticated user is an authorized member (Owner or Maintainer) of the session's project.

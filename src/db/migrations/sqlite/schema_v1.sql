@@ -1,29 +1,59 @@
 -- SPDX-FileCopyrightText: 2026 Lukáš Havel <havel.lukas@live.com>
 -- SPDX-License-Identifier: AGPL-3.0-only
 
--- Migration 0001: Initial FORMA Schema
+-- Consolidated FORMA SQLite Schema V1
 
 CREATE TABLE IF NOT EXISTS users (
     id TEXT PRIMARY KEY,
     username TEXT UNIQUE NOT NULL,
+    email TEXT,
     password_hash TEXT NOT NULL,
     kek_salt BLOB NOT NULL,
+    platform_role TEXT NOT NULL DEFAULT 'maintainer',
+    is_active BOOLEAN NOT NULL DEFAULT 1,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     last_active_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS bootstrap_keys (
+    key_hash TEXT PRIMARY KEY,
+    is_claimed BOOLEAN NOT NULL DEFAULT 0,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    claimed_by_user_id TEXT,
+    FOREIGN KEY(claimed_by_user_id) REFERENCES users(id) ON DELETE SET NULL
 );
 
 CREATE TABLE IF NOT EXISTS project_workspaces (
     id TEXT PRIMARY KEY,
     user_id TEXT NOT NULL,
+    owner_id TEXT REFERENCES users(id) ON DELETE CASCADE,
     name TEXT NOT NULL,
+    description TEXT,
+    git_repo_path TEXT,
+    storage_mount_path TEXT,
+    vault_path TEXT,
     dek_encrypted BLOB NOT NULL,
     dek_nonce BLOB NOT NULL,
     tree_manifest_enc BLOB,
     tree_nonce BLOB,
     last_committed_at DATETIME,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE,
     UNIQUE(user_id, name)
+);
+
+CREATE TABLE IF NOT EXISTS project_members (
+    project_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    project_role TEXT NOT NULL,
+    granted_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    granted_by_user_id TEXT NOT NULL,
+    PRIMARY KEY(project_id, user_id),
+    FOREIGN KEY(project_id) REFERENCES project_workspaces(id) ON DELETE CASCADE,
+    FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY(granted_by_user_id) REFERENCES users(id) ON DELETE RESTRICT
 );
 
 CREATE TABLE IF NOT EXISTS secret_vault_entries (
@@ -131,7 +161,6 @@ CREATE TABLE IF NOT EXISTS audit_diary_entries (
     FOREIGN KEY(orchestrator_session_id) REFERENCES orchestrator_sessions(id) ON DELETE CASCADE
 );
 
--- Append-only enforcement trigger on audit_diary_entries
 CREATE TRIGGER IF NOT EXISTS audit_diary_no_update
 BEFORE UPDATE ON audit_diary_entries
 BEGIN
@@ -194,4 +223,59 @@ CREATE TABLE IF NOT EXISTS cost_intelligence_records (
     associated_plan_id TEXT,
     status TEXT NOT NULL DEFAULT 'Pending',
     FOREIGN KEY(project_id) REFERENCES project_workspaces(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS global_inference_providers (
+    id TEXT PRIMARY KEY,
+    provider_tag TEXT UNIQUE NOT NULL,
+    driver TEXT NOT NULL,
+    api_base_url TEXT,
+    api_key_encrypted BLOB,
+    api_key_nonce BLOB,
+    api_version TEXT,
+    default_model_id TEXT,
+    is_enabled BOOLEAN NOT NULL DEFAULT 1,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    created_by_user_id TEXT NOT NULL,
+    FOREIGN KEY(created_by_user_id) REFERENCES users(id) ON DELETE RESTRICT
+);
+
+CREATE TABLE IF NOT EXISTS project_inference_overrides (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL,
+    agent_role TEXT,
+    provider_tag TEXT NOT NULL,
+    api_base_url TEXT,
+    api_key_encrypted BLOB,
+    api_key_nonce BLOB,
+    model_id TEXT,
+    temperature REAL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_by_user_id TEXT NOT NULL,
+    FOREIGN KEY(project_id) REFERENCES project_workspaces(id) ON DELETE CASCADE,
+    FOREIGN KEY(updated_by_user_id) REFERENCES users(id) ON DELETE RESTRICT,
+    UNIQUE(project_id, agent_role)
+);
+
+CREATE TABLE IF NOT EXISTS agent_prompt_customizations (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL,
+    agent_role TEXT NOT NULL,
+    custom_prompt TEXT NOT NULL,
+    is_active BOOLEAN NOT NULL DEFAULT 1,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_by_user_id TEXT NOT NULL,
+    FOREIGN KEY(project_id) REFERENCES project_workspaces(id) ON DELETE CASCADE,
+    FOREIGN KEY(updated_by_user_id) REFERENCES users(id) ON DELETE RESTRICT,
+    UNIQUE(project_id, agent_role)
+);
+
+CREATE TABLE IF NOT EXISTS runtime_engine_settings (
+    setting_key TEXT PRIMARY KEY,
+    setting_value TEXT NOT NULL,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_by_user_id TEXT,
+    FOREIGN KEY(updated_by_user_id) REFERENCES users(id) ON DELETE SET NULL
 );

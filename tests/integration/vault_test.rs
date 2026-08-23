@@ -10,7 +10,7 @@ use secrecy::{ExposeSecret, Secret};
 
 #[tokio::test]
 async fn test_vault_crud_lifecycle() {
-    let pool = DbPool::new("sqlite::memory:").await.unwrap();
+    let pool = DbPool::new("sqlite::memory:", backend_engine::db::Driver::Sqlite).await.unwrap();
     pool.run_migrations().await.unwrap();
 
     let user_id = "test-user-001";

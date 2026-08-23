@@ -3,6 +3,7 @@
 
 //! Axum HTTP and WebSocket API subsystem.
 
+pub mod admin;
 pub mod audit;
 pub mod auth;
 pub mod config;

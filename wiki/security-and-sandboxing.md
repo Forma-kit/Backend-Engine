@@ -1,51 +1,62 @@
 <!-- SPDX-FileCopyrightText: 2026 Lukáš Havel <havel.lukas@live.com> -->
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 
-# Security & Sandboxing Architecture
+# Security, Key Derivation & RBAC Architecture
 
-Forma is engineered with a strict zero-trust, defense-in-depth security model to execute infrastructure deployments and untrusted agent actions safely.
-
----
-
-## <a name="microvm-isolation"></a> Ephemeral MicroVM Sandboxing
-
-* **Virtualization Runtime**: Cloud Hypervisor microVM instances utilizing Linux KVM (`/dev/kvm`).
-* **Ephemeral Lifecycle**: A fresh microVM is provisioned per execution task and destroyed immediately upon completion or rollback.
-* **Role-Based Mounts**:
-  * **Audit Mode (QC, Monitoring, Design)**: Repository mounted strictly read-only (`virtiofsd --readonly`) to permit inspection commands while preventing file modifications.
-  * **Execution Mode (Execution Agent)**: Staged workspace mounted read-write with dynamic vsock credential injection.
-* **Vsock Credential Injection (`CredFrame`)**:
-  * Decrypted credentials are piped directly into guest `tmpfs` under `/run/secrets/` (mode `0400`) over virtual sockets without ever being written to host disk.
-  * SSH agent operations are proxied over vsock (port 9002) so private key material remains securely in host memory.
+The **Forma Backend Engine** implements a defense-in-depth security model combining zero-trust multi-tenancy, dynamic envelope encryption, cryptographic identity tokens, multi-user Role-Based Access Control (RBAC), and enterprise-grade LLM inference credential governance.
 
 ---
 
-## <a name="vault-and-cryptography"></a> Envelope Encryption & Dynamic Key Derivation
+## 1. Initial Administrator Bootstrap Lifecycle
 
-All workspace files and vault secrets are protected via envelope encryption:
-
-1. **Argon2id KDF & HKDF-Expand**:
-   * User password and per-user salt are hashed via Argon2id.
-   * `derive_kek(password_hash, system_master_key, user_id)` derives a unique 256-bit Key Encryption Key (KEK).
-   * No static or hardcoded key constants exist in the binary.
-2. **AES-256-GCM Envelope Encryption**:
-   * Each project workspace and vault secret receives a unique Data Encryption Key (DEK).
-   * The DEK is encrypted with the user's KEK and stored alongside the encrypted payload.
-3. **In-Memory Zeroization**:
-   * Memory buffers wrap sensitive keys with `secrecy::Secret` and implement deterministic zeroization on drop.
+Upon pristine container deployment when zero platform administrators exist:
+1. The engine generates a cryptographically random, 32-byte CSPRNG hex secret.
+2. A SHA-256 digest of the key is stored in the `bootstrap_keys` table.
+3. The plaintext bootstrap key is emitted prominently to standard output/logs (similar to Portainer/Grafana setup patterns).
+4. The first user to register via `POST /api/v1/auth/register` with this key claims the Platform Administrator (`admin`) role.
+5. The key is permanently invalidated (`is_claimed = 1`) within an atomic database transaction. Subsequent registrations with the key receive standard `maintainer` privileges.
 
 ---
 
-## <a name="signed-session-tokens"></a> Signed Session Tokens & Container Hardening
+## 2. Dynamic Key Derivation & Zero Hardcoded Constants
 
-* **HMAC-SHA256 Session Tokens**: `forma_token.<user_id_b64>.<expiry_unix>.<sig_b64>` prevents identity spoofing.
-* **Revocation List**: Logged-out tokens are stored in `redb` and immediately rejected.
-* **Non-Root Container**: Dockerfile executes as unprivileged `USER forma`.
-* **CORS Allow-listing**: Configurable origin allow-listing protects against cross-origin API abuse.
+FORMA derives all cryptographic keys dynamically at runtime:
+* **Zero Static Keys**: The codebase strictly forbids hardcoded byte constants (such as `[0x55; 32]`, `[0x42; 32]`, `[0x33; 32]`).
+* **Key Encryption Keys (KEKs)**: Derived on-demand during login via **Argon2id** (64 MiB RAM, 3 iterations, 4 lanes) combined with **HKDF-Expand (SHA-256)** and the user UUID.
+* **Data Encryption Keys (DEKs)**: Unique AES-256-GCM keys generated per project workspace and wrapped with the owning user's KEK.
 
 ---
 
-## <a name="qc-quality-gate"></a> Quality Control & Tamper-Evident Audit Diary
+## 3. Platform & Project-Level RBAC
 
-* **Mandatory QC Gate**: Infrastructure blueprints must pass compliance auditing against codified rules before reaching the operator agreement phase.
-* **SHA-256 Hash Chained Diary**: Every state transition, routing decision, and execution step is recorded in SQLite WAL mode with a cryptographic SHA-256 hash linking to the preceding entry, ensuring tamper-evident auditability.
+FORMA enforces access control across two distinct tiers:
+
+### Platform Privilege Tiers
+* **`Admin`**: Full governance over platform user directories, project visibility, account deactivation, global inference provider configuration, and system-wide persistent settings.
+* **`Maintainer`**: Standard operational user capable of creating new projects and managing invited collaborators on owned projects.
+* **`Guest`**: Restricted observer capable only of read-only participation in explicitly shared projects.
+
+### Project Collaboration Roles
+* **`Owner`**: Full administrative authority over the workspace (settings, deletion, ownership transfer, secret management, project inference overrides, agent prompt customizations, member invitations).
+* **`Maintainer`**: Operational authority (configure project inference overrides, customize agent system prompts, propose infrastructure plans, trigger staging simulations). Cannot delete the project or remove the Owner.
+* **`Guest`**: Read-only observation (view proposed designs, inspect agent configs and audit logs). Cannot mutate settings, customize prompts, or view raw secrets.
+* **Non-Members**: Direct access returns `404 Not Found` to prevent project discovery or existence probing (IDOR protection).
+
+---
+
+## 4. LLM Inference Credential Envelope Encryption & Masking
+
+FORMA safeguards third-party LLM inference credentials with rigorous cryptographic standards:
+* **AES-256-GCM Envelope Encryption**: Provider API keys submitted via REST are encrypted at the application boundary using 96-bit CSPRNG nonces and Authenticated Additional Data (`FORMA_API_KEY`).
+* **Zero Plaintext Secret Leakage**: Raw API keys are never stored in plaintext and are never serialized in API responses.
+* **Public DTO Masking**: All read endpoints (`GET /admin/inference/providers`, `GET /projects/:id/inference`) return a masked preview string (`sk-...XXXX` displaying only the last 4 characters).
+* **Cascade Deletion Integrity**: Deleting a global provider requires verifying that zero project overrides reference that provider's tag (`409 Conflict` guard).
+
+---
+
+## 5. WebSocket Authentication & Session Security
+
+Real-time communication channels require explicit authorization:
+* The client passes the Bearer session token via `?token=<forma_token>` query parameter during WebSocket handshake upgrade.
+* The engine verifies token authenticity, timestamp validity, and revocation state.
+* The engine validates that the authenticated caller is an Owner or Maintainer of the targeted orchestrator session before upgrading the connection.

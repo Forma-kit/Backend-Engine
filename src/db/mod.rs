@@ -3,5 +3,10 @@
 
 //! Embedded database subsystem (SQLite WAL via sqlx).
 
+pub mod inference;
 pub mod models;
 pub mod pool;
+pub mod prompts;
+pub mod settings;
+
+pub use pool::Driver;

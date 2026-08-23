@@ -155,3 +155,172 @@ impl ProviderRegistry {
         &self.config
     }
 }
+
+/// Fully resolved runtime inference configuration for an agent dispatch.
+#[derive(Debug, Clone)]
+pub struct ResolvedInferenceConfig {
+    pub provider_tag: String,
+    pub driver: String,
+    pub api_base_url: Option<String>,
+    pub api_key: Option<secrecy::Secret<String>>,
+    pub api_version: Option<String>,
+    pub model_id: String,
+    pub temperature: Option<f64>,
+    pub source: String,
+}
+
+/// Resolves inference configuration and credentials using the dynamic 3-tier cascade:
+/// 1. Agent-level project override
+/// 2. Project-level project override
+/// 3. Platform global provider
+/// 4. TOML configuration fallback
+///
+/// # Errors
+/// Returns `EngineError::Inference` if no provider can be resolved.
+pub async fn resolve_credentials_for_dispatch(
+    pool: &sqlx::SqlitePool,
+    master_key: &[u8; 32],
+    project_id: Option<&str>,
+    role: AgentRole,
+) -> Result<ResolvedInferenceConfig, EngineError> {
+    let role_key = match role {
+        AgentRole::Orchestrator => "orchestrator",
+        AgentRole::CustomerComm => "customer_comm",
+        AgentRole::Design => "design",
+        AgentRole::QualityControl => "quality_control",
+        AgentRole::Execution => "execution",
+        AgentRole::Monitoring => "monitoring",
+        AgentRole::CostIntelligence => "cost_intelligence",
+    };
+
+    if let Some(pid) = project_id {
+        // Tier 1: Agent-role specific project override
+        let agent_override = crate::db::inference::get_agent_inference_override(pool, pid, role_key).await?;
+        if let Some(ov) = agent_override {
+            return build_resolved_from_override(pool, master_key, ov, "agent_override").await;
+        }
+
+        // Alias check for customer_communication
+        if role == AgentRole::CustomerComm {
+            if let Some(ov) = crate::db::inference::get_agent_inference_override(pool, pid, "customer_communication").await? {
+                return build_resolved_from_override(pool, master_key, ov, "agent_override").await;
+            }
+        }
+
+        // Tier 2: Project-wide override (agent_role IS NULL)
+        let project_override = crate::db::inference::get_project_wide_inference_override(pool, pid).await?;
+        if let Some(ov) = project_override {
+            return build_resolved_from_override(pool, master_key, ov, "project_override").await;
+        }
+    }
+
+    // Tier 3: Global platform providers (first enabled provider or default)
+    let global_providers = crate::db::inference::list_global_providers(pool).await?;
+    if let Some(gp) = global_providers.into_iter().find(|p| p.is_enabled) {
+        let api_key = match (&gp.api_key_encrypted, &gp.api_key_nonce) {
+            (Some(enc), Some(nonce)) => {
+                crate::storage::kdf::decrypt_api_key(master_key, enc, nonce).ok()
+            }
+            _ => None,
+        };
+
+        let model_id = gp.default_model_id.unwrap_or_else(|| "default-model".to_string());
+
+        return Ok(ResolvedInferenceConfig {
+            provider_tag: gp.provider_tag,
+            driver: gp.driver,
+            api_base_url: gp.api_base_url,
+            api_key,
+            api_version: gp.api_version,
+            model_id,
+            temperature: None,
+            source: "global_default".to_string(),
+        });
+    }
+
+    // Tier 4: Filesystem TOML configuration fallback
+    let toml_path = "config/inference.toml";
+    if let Ok(toml_cfg) = crate::inference::config::load_inference_config(toml_path) {
+        let agent_key = match role {
+            AgentRole::CustomerComm => "customer_communication",
+            _ => role_key,
+        };
+        if let Some(agent_binding) = toml_cfg.agents.get(agent_key) {
+            if agent_binding.enabled {
+                if let Some(profile) = toml_cfg.profiles.get(&agent_binding.profile) {
+                    if let Some(pdef) = toml_cfg.providers.get(&profile.provider) {
+                        if pdef.enabled {
+                            let api_key = pdef
+                                .api_key_env
+                                .as_ref()
+                                .and_then(|env_var| std::env::var(env_var).ok())
+                                .map(secrecy::Secret::new);
+
+                            return Ok(ResolvedInferenceConfig {
+                                provider_tag: profile.provider.clone(),
+                                driver: pdef.driver.clone(),
+                                api_base_url: pdef.api_base.clone(),
+                                api_key,
+                                api_version: pdef.api_version.clone(),
+                                model_id: profile.model.clone(),
+                                temperature: profile.temperature.map(|t| t as f64),
+                                source: "toml_fallback".to_string(),
+                            });
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Tier 5: Error
+    Err(EngineError::Inference("No inference credentials configured".into()))
+}
+
+async fn build_resolved_from_override(
+    pool: &sqlx::SqlitePool,
+    master_key: &[u8; 32],
+    ov: crate::db::models::ProjectInferenceOverride,
+    source: &str,
+) -> Result<ResolvedInferenceConfig, EngineError> {
+    let global_match = crate::db::inference::get_global_provider_by_tag(pool, &ov.provider_tag).await?;
+
+    let api_key = match (&ov.api_key_encrypted, &ov.api_key_nonce) {
+        (Some(enc), Some(nonce)) => {
+            crate::storage::kdf::decrypt_api_key(master_key, enc, nonce).ok()
+        }
+        _ => {
+            global_match.as_ref().and_then(|g| {
+                match (&g.api_key_encrypted, &g.api_key_nonce) {
+                    (Some(enc), Some(nonce)) => {
+                        crate::storage::kdf::decrypt_api_key(master_key, enc, nonce).ok()
+                    }
+                    _ => None,
+                }
+            })
+        }
+    };
+
+    let driver = global_match
+        .as_ref()
+        .map(|g| g.driver.clone())
+        .unwrap_or_else(|| ov.provider_tag.clone());
+
+    let api_base_url = ov.api_base_url.or_else(|| global_match.as_ref().and_then(|g| g.api_base_url.clone()));
+    let api_version = global_match.as_ref().and_then(|g| g.api_version.clone());
+    let model_id = ov.model_id
+        .or_else(|| global_match.as_ref().and_then(|g| g.default_model_id.clone()))
+        .unwrap_or_else(|| "default-model".to_string());
+
+    Ok(ResolvedInferenceConfig {
+        provider_tag: ov.provider_tag,
+        driver,
+        api_base_url,
+        api_key,
+        api_version,
+        model_id,
+        temperature: ov.temperature,
+        source: source.to_string(),
+    })
+}
+

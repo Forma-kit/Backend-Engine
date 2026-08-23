@@ -13,14 +13,35 @@ use tower_http::trace::TraceLayer;
 
 use crate::{
     api::{
+        admin::{
+            create_admin_provider_handler, delete_admin_provider_handler,
+            get_admin_effective_engine_config_handler, get_admin_projects_handler,
+            get_admin_providers_handler, get_admin_runtime_settings_handler,
+            get_admin_user_handler, get_admin_users_handler, patch_admin_provider_handler,
+            patch_admin_runtime_settings_handler, patch_admin_user_deactivate_handler,
+            patch_admin_user_role_handler,
+        },
         audit::get_deployment_audit_handler,
-        auth::{login, logout},
-        config::{list_agents_config_handler, list_providers_handler, patch_agent_config_handler},
+        auth::{
+            change_current_user_password_handler, get_current_user_profile_handler, login, logout,
+            patch_current_user_profile_handler, register,
+        },
+        config::{
+            delete_agent_inference_override_handler, delete_project_agent_prompt_handler,
+            delete_project_inference_override_handler, get_project_agent_config_handler,
+            list_project_agents_config_handler, list_project_inference_overrides_handler,
+            patch_project_agent_config_handler, put_agent_inference_override_handler,
+            put_project_inference_override_handler,
+        },
         deployments::{
             approve_deployment_handler, create_deployment_handler, get_deployment_handler,
             get_token_usage_handler, list_deployments_handler, reject_deployment_handler,
         },
-        projects::{create_project_handler, delete_project_handler, list_projects_handler},
+        projects::{
+            add_project_member_handler, create_project_handler, delete_project_handler,
+            get_project_handler, list_projects_handler, remove_project_member_handler,
+            transfer_project_ownership_handler, update_project_handler,
+        },
         vault::{delete_vault_secret_handler, list_vault_secrets_handler, store_vault_secret_handler},
         ws::ws_session_handler,
     },
@@ -28,70 +49,97 @@ use crate::{
 };
 
 /// Builds the complete Axum application router with restrictive CORS and telemetry middleware.
-///
-/// # Parameters
-/// - `state`: Initialized application state with DB pool, config, KEK cache, and token secrets.
-///
-/// # Returns
-/// Fully configured Axum `Router` instance.
-///
-/// # Example
-/// ```rust,no_run
-/// # use backend_engine::{create_router, AppState, EngineConfig};
-/// # async fn doc() -> Result<(), Box<dyn std::error::Error>> {
-/// let config = EngineConfig::default();
-/// let state = AppState::new(config).await?;
-/// let app = create_router(state);
-/// # Ok(())
-/// # }
-/// ```
 pub fn create_router(state: AppState) -> Router {
-    let origins: Vec<HeaderValue> = state
-        .config
-        .server
-        .cors_allowed_origins
-        .iter()
-        .filter_map(|o| o.parse().ok())
-        .collect();
-
-    let cors = if origins.is_empty() {
-        CorsLayer::new()
-            .allow_origin([
-                "http://localhost:3000".parse().unwrap(),
-                "http://localhost:5173".parse().unwrap(),
-            ])
-            .allow_methods([
-                Method::GET,
-                Method::POST,
-                Method::PATCH,
-                Method::DELETE,
-                Method::OPTIONS,
-            ])
-            .allow_headers([header::CONTENT_TYPE, header::AUTHORIZATION])
-            .allow_credentials(true)
-    } else {
-        CorsLayer::new()
-            .allow_origin(AllowOrigin::list(origins))
-            .allow_methods([
-                Method::GET,
-                Method::POST,
-                Method::PATCH,
-                Method::DELETE,
-                Method::OPTIONS,
-            ])
-            .allow_headers([header::CONTENT_TYPE, header::AUTHORIZATION])
-            .allow_credentials(true)
-    };
+    let dynamic_cors = state.dynamic_cors_origins.clone();
+    let cors = CorsLayer::new()
+        .allow_origin(AllowOrigin::predicate(move |origin: &HeaderValue, _| {
+            if let Ok(origin_str) = origin.to_str() {
+                if let Ok(origins) = dynamic_cors.try_read() {
+                    return origins.iter().any(|o| o == origin_str || o == "*");
+                }
+            }
+            false
+        }))
+        .allow_methods([
+            Method::GET,
+            Method::POST,
+            Method::PUT,
+            Method::PATCH,
+            Method::DELETE,
+            Method::OPTIONS,
+        ])
+        .allow_headers([header::CONTENT_TYPE, header::AUTHORIZATION])
+        .allow_credentials(true);
 
     Router::new()
         // Health endpoint
         .route("/api/v1/health", get(health_handler))
         // Auth routes
+        .route("/api/v1/auth/register", post(register))
         .route("/api/v1/auth/login", post(login))
         .route("/api/v1/auth/logout", post(logout))
+        .route(
+            "/api/v1/auth/me",
+            get(get_current_user_profile_handler).patch(patch_current_user_profile_handler),
+        )
+        .route(
+            "/api/v1/auth/me/password",
+            post(change_current_user_password_handler),
+        )
+        .route(
+            "/api/v1/auth/change-password",
+            post(change_current_user_password_handler),
+        )
+        // Admin Platform Governance routes
+        .route("/api/v1/admin/users", get(get_admin_users_handler))
+        .route("/api/v1/admin/users/:user_id", get(get_admin_user_handler))
+        .route("/api/v1/admin/users/:user_id/role", patch(patch_admin_user_role_handler))
+        .route("/api/v1/admin/users/:user_id/deactivate", patch(patch_admin_user_deactivate_handler))
+        .route("/api/v1/admin/projects", get(get_admin_projects_handler))
+        .route(
+            "/api/v1/admin/inference/providers",
+            get(get_admin_providers_handler).post(create_admin_provider_handler),
+        )
+        .route(
+            "/api/v1/admin/inference/providers/:provider_id",
+            patch(patch_admin_provider_handler).delete(delete_admin_provider_handler),
+        )
+        .route(
+            "/api/v1/admin/config/settings",
+            get(get_admin_runtime_settings_handler).patch(patch_admin_runtime_settings_handler),
+        )
+        .route(
+            "/api/v1/admin/config/engine",
+            get(get_admin_effective_engine_config_handler),
+        )
         // Project Workspace routes
         .route("/api/v1/projects", get(list_projects_handler).post(create_project_handler))
-        .route("/api/v1/projects/:project_id", delete(delete_project_handler))
+        .route("/api/v1/projects/:project_id", get(get_project_handler).patch(update_project_handler).delete(delete_project_handler))
+        .route("/api/v1/projects/:project_id/members", post(add_project_member_handler))
+        .route("/api/v1/projects/:project_id/members/:user_id", delete(remove_project_member_handler))
+        .route("/api/v1/projects/:project_id/transfer", post(transfer_project_ownership_handler))
+        // Project Inference Override routes
+        .route(
+            "/api/v1/projects/:project_id/inference",
+            get(list_project_inference_overrides_handler)
+                .put(put_project_inference_override_handler)
+                .delete(delete_project_inference_override_handler),
+        )
+        .route(
+            "/api/v1/projects/:project_id/inference/agents/:agent_role",
+            axum::routing::put(put_agent_inference_override_handler)
+                .delete(delete_agent_inference_override_handler),
+        )
+        // Agent Prompt Customization routes
+        .route("/api/v1/projects/:project_id/agents", get(list_project_agents_config_handler))
+        .route(
+            "/api/v1/projects/:project_id/agents/:agent_role",
+            get(get_project_agent_config_handler).patch(patch_project_agent_config_handler),
+        )
+        .route(
+            "/api/v1/projects/:project_id/agents/:agent_role/prompt",
+            delete(delete_project_agent_prompt_handler),
+        )
         // Secret Vault routes
         .route("/api/v1/vault", get(list_vault_secrets_handler).post(store_vault_secret_handler))
         .route("/api/v1/vault/:entry_id", delete(delete_vault_secret_handler))
@@ -102,10 +150,6 @@ pub fn create_router(state: AppState) -> Router {
         .route("/api/v1/deployments/:deployment_id/reject", post(reject_deployment_handler))
         .route("/api/v1/deployments/:deployment_id/audit", get(get_deployment_audit_handler))
         .route("/api/v1/deployments/:deployment_id/token-usage", get(get_token_usage_handler))
-        // Configuration inspection & hot-patching
-        .route("/api/v1/config/providers", get(list_providers_handler))
-        .route("/api/v1/config/agents", get(list_agents_config_handler))
-        .route("/api/v1/config/agents/:agent_role", patch(patch_agent_config_handler))
         // WebSocket Relay
         .route("/ws/sessions/:session_id", get(ws_session_handler))
         .layer(cors)

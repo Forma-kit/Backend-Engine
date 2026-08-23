@@ -140,29 +140,173 @@ pub enum CostRecordStatus {
     Dismissed,
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, sqlx::Type, PartialEq, Eq)]
+#[sqlx(type_name = "TEXT", rename_all = "snake_case")]
+pub enum PlatformRole {
+    Admin,
+    Maintainer,
+    Guest,
+}
+
+impl std::fmt::Display for PlatformRole {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            PlatformRole::Admin => write!(f, "admin"),
+            PlatformRole::Maintainer => write!(f, "maintainer"),
+            PlatformRole::Guest => write!(f, "guest"),
+        }
+    }
+}
+
+impl std::str::FromStr for PlatformRole {
+    type Err = String;
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s.to_lowercase().as_str() {
+            "admin" => Ok(PlatformRole::Admin),
+            "maintainer" => Ok(PlatformRole::Maintainer),
+            "guest" => Ok(PlatformRole::Guest),
+            other => Err(format!("Invalid platform role: {other}")),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, sqlx::Type, PartialEq, Eq)]
+#[sqlx(type_name = "TEXT", rename_all = "snake_case")]
+pub enum ProjectRole {
+    Owner,
+    Maintainer,
+    Guest,
+}
+
+impl std::fmt::Display for ProjectRole {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            ProjectRole::Owner => write!(f, "owner"),
+            ProjectRole::Maintainer => write!(f, "maintainer"),
+            ProjectRole::Guest => write!(f, "guest"),
+        }
+    }
+}
+
+impl std::str::FromStr for ProjectRole {
+    type Err = String;
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s.to_lowercase().as_str() {
+            "owner" => Ok(ProjectRole::Owner),
+            "maintainer" => Ok(ProjectRole::Maintainer),
+            "guest" => Ok(ProjectRole::Guest),
+            other => Err(format!("Invalid project role: {other}")),
+        }
+    }
+}
+
 // ==================== Entity Models ====================
 
 #[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
 pub struct User {
     pub id: String,
     pub username: String,
+    pub email: Option<String>,
     pub password_hash: String,
     pub kek_salt: Vec<u8>,
+    pub platform_role: String,
+    pub is_active: bool,
     pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
     pub last_active_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UserPublic {
+    pub id: String,
+    pub username: String,
+    pub email: Option<String>,
+    pub platform_role: String,
+    pub is_active: bool,
+    pub created_at: DateTime<Utc>,
+}
+
+impl From<User> for UserPublic {
+    fn from(u: User) -> Self {
+        Self {
+            id: u.id,
+            username: u.username,
+            email: u.email,
+            platform_role: u.platform_role,
+            is_active: u.is_active,
+            created_at: u.created_at,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+pub struct BootstrapKey {
+    pub key_hash: String,
+    pub is_claimed: bool,
+    pub created_at: DateTime<Utc>,
+    pub claimed_by_user_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+pub struct ProjectMember {
+    pub project_id: String,
+    pub user_id: String,
+    pub project_role: String,
+    pub granted_at: DateTime<Utc>,
+    pub granted_by_user_id: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
 pub struct ProjectWorkspace {
     pub id: String,
     pub user_id: String,
+    pub owner_id: Option<String>,
     pub name: String,
+    pub description: Option<String>,
+    pub git_repo_path: Option<String>,
+    pub storage_mount_path: Option<String>,
+    pub vault_path: Option<String>,
     pub dek_encrypted: Vec<u8>,
     pub dek_nonce: Vec<u8>,
     pub tree_manifest_enc: Option<Vec<u8>>,
     pub tree_nonce: Option<Vec<u8>>,
     pub last_committed_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProjectWithRole {
+    pub id: String,
+    pub owner_id: Option<String>,
+    pub name: String,
+    pub description: Option<String>,
+    pub git_repo_path: Option<String>,
+    pub storage_mount_path: Option<String>,
+    pub my_role: String,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProjectMemberDetail {
+    pub user_id: String,
+    pub username: String,
+    pub project_role: String,
+    pub granted_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProjectDetail {
+    pub id: String,
+    pub owner_id: Option<String>,
+    pub name: String,
+    pub description: Option<String>,
+    pub git_repo_path: Option<String>,
+    pub storage_mount_path: Option<String>,
+    pub my_role: String,
+    pub members: Vec<ProjectMemberDetail>,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
@@ -317,3 +461,134 @@ pub struct CostIntelligenceRecord {
     pub associated_plan_id: Option<String>,
     pub status: String,
 }
+
+/// Platform-wide inference provider database representation.
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+pub struct GlobalInferenceProvider {
+    pub id: String,
+    pub provider_tag: String,
+    pub driver: String,
+    pub api_base_url: Option<String>,
+    pub api_key_encrypted: Option<Vec<u8>>,
+    pub api_key_nonce: Option<Vec<u8>>,
+    pub api_version: Option<String>,
+    pub default_model_id: Option<String>,
+    pub is_enabled: bool,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+    pub created_by_user_id: String,
+}
+
+/// Public DTO for global inference provider with masked API key.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GlobalInferenceProviderPublic {
+    pub id: String,
+    pub provider_tag: String,
+    pub driver: String,
+    pub api_base_url: Option<String>,
+    pub api_key_preview: Option<String>,
+    pub api_version: Option<String>,
+    pub default_model_id: Option<String>,
+    pub is_enabled: bool,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+/// Project-level or per-agent-role inference configuration override.
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+pub struct ProjectInferenceOverride {
+    pub id: String,
+    pub project_id: String,
+    pub agent_role: Option<String>,
+    pub provider_tag: String,
+    pub api_base_url: Option<String>,
+    pub api_key_encrypted: Option<Vec<u8>>,
+    pub api_key_nonce: Option<Vec<u8>>,
+    pub model_id: Option<String>,
+    pub temperature: Option<f64>,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+    pub updated_by_user_id: String,
+}
+
+/// Public DTO for project inference override with masked API key preview.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProjectInferenceOverridePublic {
+    pub id: String,
+    pub project_id: String,
+    pub agent_role: Option<String>,
+    pub provider_tag: String,
+    pub api_base_url: Option<String>,
+    pub api_key_preview: Option<String>,
+    pub model_id: Option<String>,
+    pub temperature: Option<f64>,
+    pub updated_at: DateTime<Utc>,
+}
+
+/// Project-specific agent system prompt customization.
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+pub struct AgentPromptCustomization {
+    pub id: String,
+    pub project_id: String,
+    pub agent_role: String,
+    pub custom_prompt: String,
+    pub is_active: bool,
+    pub updated_at: DateTime<Utc>,
+    pub updated_by_user_id: String,
+}
+
+/// Effective configuration summary for an agent role.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AgentEffectiveConfig {
+    pub agent_role: String,
+    pub model_id: Option<String>,
+    pub provider_tag: Option<String>,
+    pub temperature: Option<f64>,
+    pub prompt_source: String,
+    pub custom_prompt_preview: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub effective_prompt: Option<String>,
+    pub is_active: bool,
+    pub updated_at: Option<DateTime<Utc>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub updated_by: Option<String>,
+}
+
+/// Persisted key-value runtime engine setting.
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+pub struct RuntimeEngineSetting {
+    pub setting_key: String,
+    pub setting_value: String,
+    pub updated_at: DateTime<Utc>,
+    pub updated_by_user_id: Option<String>,
+}
+
+/// Constants for supported runtime setting keys.
+pub mod runtime_setting_keys {
+    pub const SERVER_CORS_ALLOWED_ORIGINS: &str = "server.cors_allowed_origins";
+    pub const MICROVM_DEFAULT_TIMEOUT_SECS: &str = "microvm.default_timeout_secs";
+    pub const STORAGE_ROOT_DIR: &str = "storage.root_dir";
+    pub const LOGGING_LEVEL: &str = "logging.level";
+}
+
+/// Masks an API key for safe public DTO transmission, displaying only the last 4 characters.
+///
+/// # Examples
+/// ```
+/// use backend_engine::db::models::mask_api_key;
+/// assert_eq!(mask_api_key("sk-ant-api03-123456789Ab3X"), "sk-...Ab3X");
+/// assert_eq!(mask_api_key(""), "");
+/// ```
+pub fn mask_api_key(key: &str) -> String {
+    let trimmed = key.trim();
+    if trimmed.is_empty() {
+        return String::new();
+    }
+    let suffix = if trimmed.len() <= 4 {
+        trimmed
+    } else {
+        &trimmed[trimmed.len() - 4..]
+    };
+    format!("sk-...{suffix}")
+}
+
