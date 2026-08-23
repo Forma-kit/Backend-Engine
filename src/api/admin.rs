@@ -212,6 +212,15 @@ pub async fn patch_admin_user_deactivate_handler(
     Ok(Json(UserPublic::from(updated_user)))
 }
 
+type AdminProjectDbRow = (
+    String,
+    String,
+    Option<String>,
+    Option<String>,
+    i64,
+    chrono::DateTime<chrono::Utc>,
+);
+
 /// Lists all projects platform-wide with owner and member statistics.
 pub async fn get_admin_projects_handler(
     State(state): State<AppState>,
@@ -219,7 +228,7 @@ pub async fn get_admin_projects_handler(
 ) -> Result<Json<Vec<AdminProjectSummary>>, EngineError> {
     let pool = state.db.pool();
 
-    let rows: Vec<(String, String, Option<String>, Option<String>, i64, chrono::DateTime<chrono::Utc>)> = sqlx::query_as(
+    let rows: Vec<AdminProjectDbRow> = sqlx::query_as(
         r#"
         SELECT 
             pw.id, 

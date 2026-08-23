@@ -177,7 +177,7 @@ async fn test_table_driven_project_rbac_and_collaboration() {
         }
 
         let req = builder
-            .body(tc.body.map(|b| Body::from(b)).unwrap_or(Body::empty()))
+            .body(tc.body.map(Body::from).unwrap_or(Body::empty()))
             .unwrap();
 
         let res = app.clone().oneshot(req).await.unwrap();

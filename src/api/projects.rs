@@ -61,6 +61,28 @@ pub struct TransferOwnershipRequest {
     pub new_owner_id: String,
 }
 
+type ProjectWithRoleDbRow = (
+    String,
+    Option<String>,
+    String,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+    String,
+    chrono::DateTime<chrono::Utc>,
+);
+
+type ProjectDetailDbRow = (
+    String,
+    Option<String>,
+    String,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+    chrono::DateTime<chrono::Utc>,
+    chrono::DateTime<chrono::Utc>,
+);
+
 /// Lists all workspaces where the authenticated user is Owner, Maintainer, or Guest.
 pub async fn list_projects_handler(
     State(state): State<AppState>,
@@ -68,16 +90,7 @@ pub async fn list_projects_handler(
 ) -> Result<Json<Vec<ProjectWithRole>>, EngineError> {
     let pool = state.db.pool();
 
-    let rows: Vec<(
-        String,
-        Option<String>,
-        String,
-        Option<String>,
-        Option<String>,
-        Option<String>,
-        String,
-        chrono::DateTime<chrono::Utc>,
-    )> = sqlx::query_as(
+    let rows: Vec<ProjectWithRoleDbRow> = sqlx::query_as(
         r#"
         SELECT 
             pw.id,
@@ -134,16 +147,7 @@ pub async fn get_project_handler(
 ) -> Result<Json<ProjectDetail>, EngineError> {
     let pool = state.db.pool();
 
-    let (id, owner_id, name, description, git_repo_path, storage_mount_path, created_at, updated_at): (
-        String,
-        Option<String>,
-        String,
-        Option<String>,
-        Option<String>,
-        Option<String>,
-        chrono::DateTime<chrono::Utc>,
-        chrono::DateTime<chrono::Utc>,
-    ) = sqlx::query_as(
+    let (id, owner_id, name, description, git_repo_path, storage_mount_path, created_at, updated_at): ProjectDetailDbRow = sqlx::query_as(
         r#"
         SELECT id, owner_id, name, description, git_repo_path, storage_mount_path, created_at, updated_at
         FROM project_workspaces
