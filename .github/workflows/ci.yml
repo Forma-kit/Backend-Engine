@@ -1,0 +1,295 @@
+# SPDX-FileCopyrightText: 2026 Lukáš Havel <havel.lukas@live.com>
+# SPDX-License-Identifier: AGPL-3.0-only
+
+name: CI/CD Pipeline
+
+on:
+  push:
+    paths:
+      - 'src/**'
+      - 'tests/**'
+      - 'config/**'
+      - 'assets/**'
+      - 'scripts/**'
+      - 'wiki/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'Dockerfile'
+      - '.github/workflows/**'
+  pull_request:
+    paths:
+      - 'src/**'
+      - 'tests/**'
+      - 'config/**'
+      - 'assets/**'
+      - 'scripts/**'
+      - 'wiki/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'Dockerfile'
+      - '.github/workflows/**'
+
+jobs:
+  # =========================================================================
+  # Stage 1: Build (Single Root Precompilation)
+  # =========================================================================
+  build:
+    name: "Build: Cargo Workspace & Release Binary"
+    runs-on: ubuntu-latest
+    container:
+      image: rust:alpine
+    steps:
+      - name: Install Build Prerequisites
+        run: |
+          apk add --no-cache musl-dev pkgconfig openssl-dev openssl-libs-static git bash
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Cache Cargo Dependencies & Target
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-
+
+      - name: Pre-compile Workspace & Tests
+        run: |
+          echo "==> Pre-fetching cargo dependencies..."
+          cargo fetch --locked
+          echo "==> Pre-compiling workspace, release binary, and test targets..."
+          cargo build --release --locked
+          cargo test --no-run --locked
+
+      - name: Upload Precompiled Release Binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: forma-backend-binary-${{ github.sha }}
+          path: target/release/backend-engine
+          retention-days: 1
+
+  # =========================================================================
+  # Stage 2: Verify (Concurrent Parallel Quality Gates)
+  # =========================================================================
+  lint:
+    name: "Verify: SPDX Headers & Clippy"
+    needs: build
+    runs-on: ubuntu-latest
+    container:
+      image: rust:alpine
+    steps:
+      - name: Install Lint Prerequisites
+        run: |
+          apk add --no-cache musl-dev pkgconfig openssl-dev openssl-libs-static git bash
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          rustup component add clippy
+
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Restore Cargo Cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+
+      - name: Validate SPDX License Headers
+        run: |
+          echo "==> Auditing SPDX License Headers..."
+          bash scripts/check-spdx-headers.sh
+
+      - name: Run Clippy Lints
+        run: |
+          echo "==> Running Clippy Lints on Precompiled Workspace..."
+          cargo clippy --locked --all-targets -- -D warnings
+
+  test:
+    name: "Verify: Unit & Integration Tests"
+    needs: build
+    runs-on: ubuntu-latest
+    container:
+      image: rust:alpine
+    steps:
+      - name: Install Test Prerequisites
+        run: |
+          apk add --no-cache musl-dev pkgconfig openssl-dev openssl-libs-static git bash sqlite
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Restore Cargo Cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+
+      - name: Run Test Suite
+        env:
+          FORMA_MASTER_KEY: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+          FORMA_TOKEN_SECRET: "test-secret-key-for-continuous-integration-verification-32b"
+        run: |
+          echo "==> Executing Precompiled Unit and Integration Tests..."
+          cargo test --locked --verbose
+
+  rustdoc:
+    name: "Verify: Compiled Rustdoc Artifact"
+    needs: build
+    runs-on: ubuntu-latest
+    container:
+      image: rust:alpine
+    steps:
+      - name: Install Doc Prerequisites
+        run: |
+          apk add --no-cache musl-dev pkgconfig openssl-dev openssl-libs-static git tar gzip bash
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Restore Cargo Cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+
+      - name: Generate Rustdocs
+        run: |
+          echo "==> Generating Compiled Rustdocs..."
+          cargo doc --locked --no-deps
+
+      - name: Package Rustdoc HTML Artifact
+        run: |
+          tar -czf forma-rustdocs-${{ github.sha }}.tar.gz -C target/doc .
+
+      - name: Upload Rustdoc Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: forma-rustdocs-${{ github.sha }}
+          path: forma-rustdocs-${{ github.sha }}.tar.gz
+          retention-days: 30
+
+  # =========================================================================
+  # Stage 3: Publish (Concurrent Release Targets)
+  # =========================================================================
+  package:
+    name: "Publish: Kaniko Alpine Container Image"
+    needs: [build, test, lint]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Download Precompiled Release Binary
+        uses: actions/download-artifact@v4
+        with:
+          name: forma-backend-binary-${{ github.sha }}
+          path: target/release
+
+      - name: Ensure Binary Permissions
+        run: |
+          chmod +x target/release/backend-engine
+
+      - name: Build Container Image with Kaniko (Deterministic)
+        run: |
+          echo "==> Building Docker Image with Kaniko (Deterministic)..."
+          mkdir -p "${{ github.workspace }}/build-output"
+          docker run --rm \
+            -v "${{ github.workspace }}":/workspace \
+            gcr.io/kaniko-project/executor:v1.23.2-debug \
+            --context /workspace \
+            --dockerfile /workspace/Dockerfile \
+            --no-push \
+            --tar-path /workspace/build-output/forma-backend-engine-${{ github.sha }}.tar \
+            --reproducible
+          gzip -f "${{ github.workspace }}/build-output/forma-backend-engine-${{ github.sha }}.tar"
+
+      - name: Upload Container Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: forma-backend-engine-container-${{ github.sha }}
+          path: build-output/forma-backend-engine-${{ github.sha }}.tar.gz
+          retention-days: 14
+
+  wiki:
+    name: "Publish: Markdown Wiki Documentation"
+    needs: test
+    runs-on: ubuntu-latest
+    container:
+      image: alpine:latest
+    steps:
+      - name: Install System Prerequisites
+        run: |
+          apk add --no-cache git openssh-client tar gzip bash
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Generate Markdown Wiki
+        run: |
+          echo "==> Generating Markdown Wiki Documentation..."
+          bash scripts/generate-wiki-docs.sh
+
+      - name: Package Wiki Artifact
+        run: |
+          tar -czf forma-wiki-markdown-${{ github.sha }}.tar.gz -C wiki-dist .
+
+      - name: Upload Wiki Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: forma-wiki-markdown-${{ github.sha }}
+          path: |
+            forma-wiki-markdown-${{ github.sha }}.tar.gz
+            wiki-dist/
+          retention-days: 30
+
+      - name: Sync to Live Wiki (Default Branch Only)
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
+        env:
+          WIKI_SYNC_TOKEN: ${{ secrets.WIKI_SYNC_TOKEN || secrets.GITHUB_TOKEN }}
+        run: |
+          echo "==> Pushing Documentation to Project Wiki Repository..."
+          WIKI_URL="https://x-access-token:${WIKI_SYNC_TOKEN}@github.com/${{ github.repository }}.wiki.git"
+          
+          git config --global user.name "Forma CI Bot"
+          git config --global user.email "ci-bot@forma.local"
+          
+          CLONE_DIR=$(mktemp -d)
+          if git clone "$WIKI_URL" "$CLONE_DIR" 2>/dev/null; then
+            echo "Cloned existing wiki repository."
+          else
+            echo "Initializing new wiki repository..."
+            mkdir -p "$CLONE_DIR"
+            cd "$CLONE_DIR"
+            git init
+            git remote add origin "$WIKI_URL"
+          fi
+          
+          cp -r "$GITHUB_WORKSPACE"/wiki-dist/* "$CLONE_DIR"/
+          cd "$CLONE_DIR"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No changes to wiki documentation."
+          else
+            git commit -m "docs: auto-update wiki from CI build ${{ github.sha }} [skip ci]"
+            git push origin HEAD:master || git push origin HEAD:main || echo "Wiki sync skipped (permissions or wiki disabled)."
+          fi

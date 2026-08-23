@@ -18,6 +18,11 @@ build:cargo_workspace:
     - echo "==> Pre-compiling workspace, release binaries, and test targets..."
     - cargo build --release --locked
     - cargo test --no-run --locked
+  artifacts:
+    name: "forma-backend-binary-$CI_COMMIT_SHORT_SHA"
+    paths:
+      - target/release/backend-engine
+    expire_in: 2 hours
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
       changes:

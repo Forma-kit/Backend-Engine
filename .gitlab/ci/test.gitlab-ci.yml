@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 
 test:cargo_test:
-  stage: test
+  stage: verify
   image: rust:alpine
   needs:
     - job: build:cargo_workspace

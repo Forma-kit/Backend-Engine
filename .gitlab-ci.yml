@@ -3,10 +3,8 @@
 
 stages:
   - build
-  - lint
-  - test
-  - docs
-  - package
+  - verify
+  - publish
 
 variables:
   CARGO_HOME: "$CI_PROJECT_DIR/.cargo"

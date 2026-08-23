@@ -2,11 +2,13 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 
 package:docker_image:
-  stage: package
+  stage: publish
   image:
     name: gcr.io/kaniko-project/executor:v1.23.2-debug
     entrypoint: [""]
   needs:
+    - job: build:cargo_workspace
+      artifacts: true
     - job: test:cargo_test
       artifacts: false
     - job: lint:spdx_and_clippy

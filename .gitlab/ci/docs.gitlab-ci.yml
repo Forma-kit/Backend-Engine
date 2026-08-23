@@ -1,9 +1,50 @@
 # SPDX-FileCopyrightText: 2026 Lukáš Havel <havel.lukas@live.com>
 # SPDX-License-Identifier: AGPL-3.0-only
 
+docs:rustdoc_artifact:
+  stage: verify
+  image: rust:alpine
+  needs:
+    - job: build:cargo_workspace
+      artifacts: false
+  cache:
+    key: "$CI_COMMIT_REF_SLUG"
+    paths:
+      - .cargo/
+      - target/
+    policy: pull
+  before_script:
+    - apk add --no-cache musl-dev pkgconfig openssl-dev openssl-libs-static git tar gzip
+  script:
+    - echo "==> Generating Compiled Rustdocs on Precompiled Workspace..."
+    - cargo doc --locked --no-deps
+    - echo "==> Packaging Rustdoc HTML Artifact..."
+    - tar -czf forma-rustdocs-$CI_COMMIT_SHORT_SHA.tar.gz -C target/doc .
+  artifacts:
+    name: "forma-rustdocs-$CI_COMMIT_SHORT_SHA"
+    paths:
+      - forma-rustdocs-$CI_COMMIT_SHORT_SHA.tar.gz
+    expire_in: 30 days
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes:
+        - src/**/*
+        - Cargo.toml
+        - Cargo.lock
+        - .gitlab/ci/docs.gitlab-ci.yml
+    - if: '$CI_COMMIT_BRANCH'
+      changes:
+        - src/**/*
+        - Cargo.toml
+        - Cargo.lock
+        - .gitlab/ci/docs.gitlab-ci.yml
+
 docs:generate_wiki:
-  stage: docs
+  stage: publish
   image: alpine:latest
+  needs:
+    - job: test:cargo_test
+      artifacts: false
   before_script:
     - apk add --no-cache git openssh-client tar gzip
   script:
@@ -65,42 +106,4 @@ docs:generate_wiki:
         - wiki/**/*
         - scripts/generate-wiki-docs.sh
         - THIRD_PARTY_LICENSES.md
-        - .gitlab/ci/docs.gitlab-ci.yml
-
-docs:rustdoc_artifact:
-  stage: docs
-  image: rust:alpine
-  needs:
-    - job: build:cargo_workspace
-      artifacts: false
-  cache:
-    key: "$CI_COMMIT_REF_SLUG"
-    paths:
-      - .cargo/
-      - target/
-    policy: pull
-  before_script:
-    - apk add --no-cache musl-dev pkgconfig openssl-dev openssl-libs-static git tar gzip
-  script:
-    - echo "==> Generating Compiled Rustdocs on Precompiled Workspace..."
-    - cargo doc --locked --no-deps
-    - echo "==> Packaging Rustdoc HTML Artifact..."
-    - tar -czf forma-rustdocs-$CI_COMMIT_SHORT_SHA.tar.gz -C target/doc .
-  artifacts:
-    name: "forma-rustdocs-$CI_COMMIT_SHORT_SHA"
-    paths:
-      - forma-rustdocs-$CI_COMMIT_SHORT_SHA.tar.gz
-    expire_in: 30 days
-  rules:
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
-      changes:
-        - src/**/*
-        - Cargo.toml
-        - Cargo.lock
-        - .gitlab/ci/docs.gitlab-ci.yml
-    - if: '$CI_COMMIT_BRANCH'
-      changes:
-        - src/**/*
-        - Cargo.toml
-        - Cargo.lock
         - .gitlab/ci/docs.gitlab-ci.yml

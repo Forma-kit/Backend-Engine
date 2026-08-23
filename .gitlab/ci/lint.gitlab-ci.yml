@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 
 lint:spdx_and_clippy:
-  stage: lint
+  stage: verify
   image: rust:alpine
   needs:
     - job: build:cargo_workspace
