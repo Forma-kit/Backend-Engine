@@ -6,7 +6,13 @@ test:cargo_test:
   image: rust:alpine
   needs:
     - job: build:cargo_workspace
-      artifacts: true
+      artifacts: false
+  cache:
+    key: "$CI_COMMIT_REF_SLUG"
+    paths:
+      - .cargo/
+      - target/
+    policy: pull
   before_script:
     - apk add --no-cache musl-dev pkgconfig openssl-dev openssl-libs-static git
   script:

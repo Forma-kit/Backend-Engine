@@ -4,21 +4,20 @@
 build:cargo_workspace:
   stage: build
   image: rust:alpine
+  cache:
+    key: "$CI_COMMIT_REF_SLUG"
+    paths:
+      - .cargo/
+      - target/
+    policy: pull-push
   before_script:
     - apk add --no-cache musl-dev pkgconfig openssl-dev openssl-libs-static git
-    - rustup component add clippy
   script:
     - echo "==> Pre-fetching cargo dependencies..."
     - cargo fetch --locked
     - echo "==> Pre-compiling workspace, release binaries, and test targets..."
     - cargo build --release --locked
     - cargo test --no-run --locked
-  artifacts:
-    name: "forma-workspace-cache-$CI_COMMIT_SHORT_SHA"
-    paths:
-      - .cargo/
-      - target/
-    expire_in: 2 hours
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
       changes:
