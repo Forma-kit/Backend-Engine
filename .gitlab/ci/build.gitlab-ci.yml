@@ -1,0 +1,38 @@
+# SPDX-FileCopyrightText: 2026 Lukáš Havel <havel.lukas@live.com>
+# SPDX-License-Identifier: AGPL-3.0-only
+
+build:cargo_workspace:
+  stage: build
+  image: rust:alpine
+  before_script:
+    - apk add --no-cache musl-dev pkgconfig openssl-dev openssl-libs-static git
+    - rustup component add clippy
+  script:
+    - echo "==> Pre-fetching cargo dependencies..."
+    - cargo fetch --locked
+    - echo "==> Pre-compiling workspace, release binaries, and test targets..."
+    - cargo build --release --locked
+    - cargo test --no-run --locked
+  artifacts:
+    name: "forma-workspace-cache-$CI_COMMIT_SHORT_SHA"
+    paths:
+      - .cargo/
+      - target/
+    expire_in: 2 hours
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes:
+        - src/**/*
+        - tests/**/*
+        - Cargo.toml
+        - Cargo.lock
+        - .gitlab-ci.yml
+        - .gitlab/ci/**/*
+    - if: '$CI_COMMIT_BRANCH'
+      changes:
+        - src/**/*
+        - tests/**/*
+        - Cargo.toml
+        - Cargo.lock
+        - .gitlab-ci.yml
+        - .gitlab/ci/**/*

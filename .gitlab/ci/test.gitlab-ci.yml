@@ -3,13 +3,14 @@
 
 test:cargo_test:
   stage: test
-  image: alpine:latest
+  image: rust:alpine
+  needs:
+    - job: build:cargo_workspace
+      artifacts: true
   before_script:
-    - apk add --no-cache curl gcc musl-dev libgcc openssl-dev openssl-libs-static git
-    - curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
-    - source "$CARGO_HOME/env"
+    - apk add --no-cache musl-dev pkgconfig openssl-dev openssl-libs-static git
   script:
-    - echo "==> Executing Unit and Integration Tests..."
+    - echo "==> Executing Precompiled Unit and Integration Tests..."
     - cargo test --locked --verbose
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'

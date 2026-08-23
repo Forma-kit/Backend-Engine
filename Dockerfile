@@ -13,8 +13,8 @@ COPY config ./config
 
 RUN cargo build --release --locked
 
-# Stage 2: Runtime Container (Alpine Linux)
-FROM alpine:3.20
+# Stage 2: Runtime Container (Alpine Linux Latest)
+FROM alpine:latest
 
 RUN apk add --no-cache \
     ca-certificates \

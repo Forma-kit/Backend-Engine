@@ -69,13 +69,14 @@ docs:generate_wiki:
 
 docs:rustdoc_artifact:
   stage: docs
-  image: alpine:latest
+  image: rust:alpine
+  needs:
+    - job: build:cargo_workspace
+      artifacts: true
   before_script:
-    - apk add --no-cache curl gcc musl-dev libgcc openssl-dev openssl-libs-static git tar gzip
-    - curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
-    - source "$CARGO_HOME/env"
+    - apk add --no-cache musl-dev pkgconfig openssl-dev openssl-libs-static git tar gzip
   script:
-    - echo "==> Generating Compiled Rustdocs..."
+    - echo "==> Generating Compiled Rustdocs on Precompiled Workspace..."
     - cargo doc --locked --no-deps
     - echo "==> Packaging Rustdoc HTML Artifact..."
     - tar -czf forma-rustdocs-$CI_COMMIT_SHORT_SHA.tar.gz -C target/doc .

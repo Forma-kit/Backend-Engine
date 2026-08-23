@@ -3,17 +3,18 @@
 
 lint:spdx_and_clippy:
   stage: lint
-  image: alpine:latest
+  image: rust:alpine
+  needs:
+    - job: build:cargo_workspace
+      artifacts: true
   before_script:
-    - apk add --no-cache curl gcc musl-dev libgcc openssl-dev openssl-libs-static git
-    - curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
-    - source "$CARGO_HOME/env"
+    - apk add --no-cache musl-dev pkgconfig openssl-dev openssl-libs-static git
     - rustup component add clippy
   script:
     - echo "==> Validating SPDX License Headers..."
     - sh scripts/check-spdx-headers.sh
-    - echo "==> Running Clippy Lints..."
-    - cargo clippy --locked -- -D warnings
+    - echo "==> Running Clippy Lints on Precompiled Workspace..."
+    - cargo clippy --locked --all-targets -- -D warnings
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
       changes:

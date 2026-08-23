@@ -6,6 +6,11 @@ package:docker_image:
   image:
     name: gcr.io/kaniko-project/executor:v1.23.2-debug
     entrypoint: [""]
+  needs:
+    - job: test:cargo_test
+      artifacts: false
+    - job: lint:spdx_and_clippy
+      artifacts: false
   before_script:
     - mkdir -p /kaniko/.docker
     - echo "{\"auths\":{\"$CI_REGISTRY\":{\"username\":\"$CI_REGISTRY_USER\",\"password\":\"$CI_REGISTRY_PASSWORD\"}}}" > /kaniko/.docker/config.json
